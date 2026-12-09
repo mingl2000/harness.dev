@@ -1,0 +1,56 @@
+# Optional scripted review with the Copilot CLI and the repo's `reviewer` agent (Claude Opus).
+# The main review path is native Copilot code review (a ruleset; see docs/USAGE.md section 4).
+# Use this when you want the custom reviewer agent's spec-focused review on a PR: add the
+# `copilot-review` label, or run it manually with a PR number.
+#
+# Auth: the built-in GITHUB_TOKEN with `copilot-requests: write` works for organization-owned
+# repos when the org allows Copilot CLI billed to the organization. For a personal repo, add a
+# fine-grained PAT with the "Copilot Requests" permission as the secret COPILOT_GITHUB_TOKEN.
+name: Copilot CLI review
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  copilot-requests: write
+
+concurrency:
+  group: copilot-review-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'copilot-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PR: ${{ github.event.pull_request.number || inputs.pr }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: refs/pull/${{ env.PR }}/head
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - run: npm install -g @github/copilot
+      - name: Review with the reviewer agent
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PAT: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+        run: |
+          if [ -n "$PAT" ]; then export COPILOT_GITHUB_TOKEN="$PAT"; fi
+          base="origin/$(gh pr view "$PR" --json baseRefName -q .baseRefName)"
+          scripts/copilot_review.sh "$base"
+      - name: Post the review as a PR comment
+        run: |
+          { echo "### Copilot CLI review (reviewer agent)"; echo; cat review.md; } > comment.md
+          gh pr comment "$PR" --body-file comment.md

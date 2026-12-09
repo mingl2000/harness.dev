@@ -1,0 +1,33 @@
+[
+  {
+    "id": "F-001",
+    "category": "cli",
+    "description": "`taskapp list --sort created` lists tasks oldest first instead of by priority",
+    "steps": [
+      "Add a test in tests/test_cli.py that adds three tasks with mixed priorities and checks the --sort created order",
+      "Run: taskapp --db /tmp/t.json add a -p low && taskapp --db /tmp/t.json add b -p high && taskapp --db /tmp/t.json list --sort created  -> a before b"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F-002",
+    "category": "cli",
+    "description": "`taskapp edit <id> --title <new>` renames a task, with the same title validation as add",
+    "steps": [
+      "Add tests for a successful rename, an unknown id (exit 1) and an empty title (exit 2)",
+      "Run: taskapp edit 1 --title 'new name' then taskapp list shows the new name"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F-003",
+    "category": "store",
+    "description": "Tasks marked done more than N days ago can be archived with `taskapp archive --older-than N`",
+    "steps": [
+      "Store completed_at when a task is marked done; old files without it still load",
+      "Add tests for archiving, for not archiving open tasks, and for loading an old-format file",
+      "Run: taskapp archive --older-than 0 removes done tasks from list"
+    ],
+    "passes": false
+  }
+]

@@ -1,0 +1,439 @@
+# Using the Copilot Dev Harness
+
+This guide explains how the template works, how to use it day to day in VS Code, how to script
+the Copilot CLI, and how to adapt it. Each practice comes from GitHub's or Microsoft's published
+Copilot documentation. Numbers in square brackets point to the [Sources](#sources) at the end.
+
+**Contents**
+1. [The idea in one paragraph](#1-the-idea-in-one-paragraph)
+2. [First-time setup](#2-first-time-setup)
+3. [Daily workflow in VS Code](#3-daily-workflow-in-vs-code)
+4. [CI and pull requests](#4-ci-and-pull-requests)
+5. [Long-running and unattended work](#5-long-running-and-unattended-work)
+6. [The components, one by one](#6-the-components-one-by-one)
+7. [Models and cost](#7-models-and-cost)
+8. [Mapping from the Claude Code harness](#8-mapping-from-the-claude-code-harness)
+9. [Adapting the template](#9-adapting-the-template)
+10. [Troubleshooting](#10-troubleshooting)
+11. [Sources](#sources)
+
+---
+
+## 1. The idea in one paragraph
+
+Microsoft's guidance is to start from a recurring problem and add customization only where the
+agent doesn't already do the right thing, because more instructions cost context and can
+conflict [2]. So the harness has three layers:
+
+- **Tell Copilot what it can't see.** Short repository instructions, path-scoped instructions,
+  skills for team procedures, and custom agents for recurring roles [1][2]. These are guidance:
+  instructions steer the model but don't guarantee compliance [2].
+- **Give Copilot a check to run.** `make check` (ruff, mypy, pytest). Copilot runs it as it works,
+  an agentStop hook enforces it before Copilot finishes, and CI runs it again on every PR.
+- **Enforce the few rules with no exceptions.** Hooks run at fixed lifecycle events, whatever the
+  model decides [1][5]. Ours deny edits to protected paths and any access to `.env`, and format
+  edited files. Keep this set small.
+
+A human still approves every merge.
+
+**One configuration, three surfaces.** VS Code's **Copilot harness** (the default for new agent
+sessions since November 2026) runs on the same runtime as the Copilot CLI [6]. It reads
+customizations from `.github/agents`, `.github/instructions`, `.github/skills`, `.github/hooks`
+and `.mcp.json` [6], which are the same places the CLI [19] and Copilot cloud agent [8] read.
+VS Code's older Local harness is deprecated and will be removed in February 2027 [6], so this
+template targets the Copilot harness only.
+
+## 2. First-time setup
+
+**Prerequisites:** Python 3.10+, git, VS Code with GitHub Copilot, a Copilot plan that includes
+Claude models [18], and optionally the Copilot CLI (`npm install -g @github/copilot`, then
+`copilot login`) [12].
+
+```bash
+git clone <this-template> my-project && cd my-project
+rm -rf .git && git init && git add -A && git commit -m "Start from Copilot dev harness"
+make install
+make check
+code .
+```
+
+**Trust the workspace** when VS Code asks. Repository hooks need a trusted folder [5], and the
+CLI loads workspace MCP servers and repo hooks only once you trust the folder [19].
+
+**Confirm the setup in VS Code** (Command Palette → **Chat: Open Customizations**) [1]:
+- *Instructions* lists `copilot-instructions.md`, `tests.instructions.md`,
+  `harness-scripts.instructions.md`, `code-review.instructions.md`.
+- *Agents* lists `planner`, `reviewer`, `security-reviewer` (`codebase-scout` is hidden from the
+  picker on purpose: `user-invocable: false`).
+- *Skills* lists `spec`, `plan-features`, `next-feature`, `release`, `write-adr`.
+- *Hooks* lists the four events from `.github/hooks/harness.json`.
+- Open the **Migrations** view there if you are coming from older customizations [6].
+
+Verify in a fresh chat: creating a file doesn't mean the agent uses it [1][2].
+
+**In the CLI:** `copilot skill list` and `copilot instruction list` show what a session will load;
+`/env` inside a session lists loaded hooks [19].
+
+**Recommended user settings.** VS Code applies terminal auto-approve rules from *User* settings,
+not workspace settings, for Copilot sessions [7]. Add the check commands so Copilot doesn't stop
+to ask for them:
+
+```jsonc
+// settings.json (User)
+"chat.tools.terminal.autoApprove": {
+  "make check": true,
+  "make test": true,
+  "make lint": true,
+  "/^python3 -m pytest\\b/": true,
+  "git push": false
+}
+```
+
+Leave the permission level at *Manual* (default) until you trust the setup; *Assisted* lets a
+model decide which actions need your review [7].
+
+**Personal preferences** go in your user folder, not the repo: `~/.copilot/copilot-instructions.md`,
+`~/.copilot/agents/`, `~/.copilot/skills/` [6][19], and `.github/copilot/settings.local.json`
+for CLI repo overrides (gitignored).
+
+## 3. Daily workflow in VS Code
+
+### Small, clear change
+Use a Copilot session with the built-in **Agent**, and be specific: name the file, the symptom
+and what "fixed" looks like [12][17]:
+
+```text
+users report `taskapp done 3` crashes when tasks.json is empty. look at store.py, write a
+failing test that reproduces it, then fix it
+```
+
+Copilot edits, the postToolUse hook formats each Python file, and when Copilot tries to finish,
+the agentStop hook runs `make check`; if anything fails, Copilot gets the output as its next
+prompt and keeps going. Review edits with **Keep** / **Undo** as they land [6]. Ask for evidence
+(the commands it ran and their output), not just "tests pass" [2].
+
+### Bigger or fuzzy feature: spec, plan, build, review
+1. **Spec.** `/spec` interviews you and writes `SPEC.md`.
+2. **Plan.** Switch to the `planner` agent (Opus). It reads the code, asks questions and writes
+   `plans/<name>.md`, then stops. In the CLI use `/plan` or Shift+Tab; Copilot saves a plan and
+   waits for your approval [12].
+3. **Build.** Click the planner's **Build this plan** handoff (VS Code only [4]), or start a new
+   chat with `implement plans/<name>.md`. A new chat gives the build a clean context; use
+   `/clear` or `/new` between unrelated tasks in the CLI [12].
+4. **Review with fresh eyes.** Ask *"use the reviewer agent to
+   compare the diff against SPEC.md"*. The reviewer has no edit tool and hasn't seen your
+   conversation. Custom agents give a recurring role a consistent scope; restrict tools in the
+   agent file, because role text doesn't enforce limits [2]. For risky changes also run
+   `security-reviewer`. In the CLI, `/review` and `/security-review` are built in [12][19].
+5. **Commit and PR.** Copilot can write the commit and open the PR. `git push` stays manual
+   (the user setting above, or `--deny-tool='shell(git push)'` in scripts).
+
+### Hand work to the cloud
+For tangential work (docs, a separate module, test coverage), delegate to **Copilot cloud
+agent**: assign an issue to Copilot, or run `/delegate` in the CLI, and it opens a PR while you
+keep working [12][17]. Write the issue like a prompt: a clear problem, complete acceptance
+criteria, and where to look [17]. `.github/ISSUE_TEMPLATE/copilot-task.yml` is that form.
+Iterate by mentioning `@copilot` in PR review comments; batch them with *Start a review* [17].
+
+### Parallel work
+Run separate tasks in separate git worktrees so edits don't collide, and run `./init.sh` in each
+new worktree. In the CLI, `/fleet` runs parallel subagents for one task [12].
+
+## 4. CI and pull requests
+
+| Piece | Trigger | What it does |
+| --- | --- | --- |
+| `ci.yml` | push to main, every PR | `make check` on Python 3.10 and 3.13 (includes the hook self-tests). Make it a required check. |
+| Copilot code review (ruleset) | PR opened / updated | Native Copilot review with inline comments, guided by `copilot-instructions.md` and `code-review.instructions.md` [9][15]. |
+| `copilot-setup-steps.yml` | used by Copilot cloud agent | Preinstalls dependencies (`./init.sh`) so the agent can build and test from step one [16]. |
+| `copilot-cli-review.yml` | `copilot-review` label, or manual | Optional: runs `scripts/copilot_review.sh` (the `reviewer` agent on Claude Opus 5.5) and posts the result as a PR comment [14]. |
+
+**Turn on Copilot code review** [15]: *Settings → Rules → Rulesets → New branch ruleset*, target
+the default branch, enable **Automatically request Copilot code review**, and optionally
+**Review new pushes** and **Review draft pull requests**. Review depth is set under
+*Settings → Copilot → Code review* (Lite / Balanced / Max / Adaptive) [15]. Copilot code review
+reads instructions from the PR's head branch [9]; `code-review.instructions.md` uses
+`excludeAgent: "cloud-agent"` so only code review uses it [9].
+
+**Copilot can approve PRs if you allow it** [15]. This template's position: leave
+*Allow Copilot approvals to count toward merge requirements* **off**, require the `CI` check and
+at least one human approval. Copilot's review is advisory.
+
+**Cloud agent environment** [16]: `copilot-setup-steps.yml` must be on the default branch, with a
+single job named `copilot-setup-steps`; only `steps`, `permissions`, `runs-on`, `services`,
+`snapshot` and `timeout-minutes` (max 59) are honored. Run it once from the Actions tab to check it.
+
+**Copilot CLI in Actions** [14]: the workflow needs `copilot-requests: write` and can authenticate
+with the built-in `GITHUB_TOKEN` in organization-owned repositories when the organization allows
+Copilot CLI billed to the organization. For a personal repository, store a fine-grained PAT with
+the **Copilot Requests** permission as the secret `COPILOT_GITHUB_TOKEN`; the workflow uses it
+when present. Non-interactive runs deny anything not pre-approved, so the script passes explicit
+`--allow-tool` rules [14][19]. GitHub also points to GitHub Agentic Workflows for automated
+use with extra guardrails [14].
+
+## 5. Long-running and unattended work
+
+### The multi-session harness
+For work bigger than one session (a whole spec, a migration), the template uses the pattern from
+Anthropic's "Effective harnesses for long-running agents" [20], which works the same with Copilot:
+
+| File | Role |
+| --- | --- |
+| `feature_list.json` | Ordered list of small features, each with verification `steps` and `"passes": false`. Sessions may only flip `passes`. |
+| `copilot-progress.txt` | Append-only log: what each session did, how it verified it, notes for the next one. |
+| `init.sh` | Brings any checkout to a runnable state and runs a smoke test. Also used by `copilot-setup-steps.yml`. |
+| git history | Each session ends with a descriptive commit, so bad work can be reverted. |
+
+Flow:
+1. `/spec` to write `SPEC.md`.
+2. `/plan-features` (the "initializer" session) turns the spec into `feature_list.json`, checks
+   `init.sh`, logs and commits. It has `disable-model-invocation: true`, so it runs only when you
+   type it [3].
+3. `/next-feature`, once per fresh session: read progress and git log, pick the top unfinished
+   feature, run `init.sh`, test-first implementation, verify like a user, `make check`, flip
+   `passes`, log, commit. One feature per session. The sessionStart hook already puts the branch,
+   recent commits, the last progress entries and the open feature count into context.
+
+The sample `feature_list.json` has three features for the sample app so you can try it now.
+
+### Running Copilot unattended (CLI)
+`scripts/run_unattended.sh [max_sessions]` (or `make loop`) runs `copilot -p` once per feature
+in fresh sessions on the current branch, and refuses to run on `main`. Before any unattended run,
+answer five questions:
+
+1. **What does done look like?** All features in `feature_list.json` pass.
+2. **Can it check its own work?** `make check`, the agentStop hook (the script passes
+   `--trust-folder` so repo hooks load for that one session [13][19]), and each feature's `steps`.
+3. **What can it touch?** An explicit `--allow-tool` list: file edits, `make`, `python3`,
+   `taskapp`, `git add/commit/log/diff/status`. `--deny-tool` blocks `git push`, `rm` and writes
+   to `.env`; deny rules win over every allow [13][19]. No `--allow-all`/`--yolo`: GitHub warns
+   that automatic approval can allow destructive operations [12].
+4. **What stops it?** `--max-ai-credits` per session (a soft cap) [19] and `max_sessions` for the
+   loop. `--no-ask-user` keeps it from waiting for input [13].
+5. **Who signs off?** You: read `copilot-progress.txt`, `git log` and the transcripts in
+   `.copilot-run/` (`--share`), check `.copilot-run/usage-*.json` for cost, then open a PR, which
+   gets CI and Copilot code review, and a human approves the merge.
+
+Try one session first (`scripts/run_unattended.sh 1`), read the transcript, fix the skill or the
+prompt, then let it run longer. The CLI also has an interactive **autopilot** mode
+(`--autopilot`, capped by `--max-autopilot-continues`) for long tasks you watch less closely [12][19].
+
+### Scripted review
+`make review` runs `scripts/copilot_review.sh`: the `reviewer` agent on Claude Opus 5.5, read and
+read-only git only, writes denied, output in `review.md`. The CI workflow uses the same script.
+
+## 6. The components, one by one
+
+### Repository instructions (`.github/copilot-instructions.md`)
+Applied to every request in the repository's context, by VS Code, the CLI, cloud agent and code
+review [8][9]. Keep it short and specific: real paths, commands and conventions rather than
+generic advice; leave what formatters and linters enforce to those tools [2]. GitHub's own
+generator keeps instructions under two pages and not task-specific [9]. Ours holds only commands
+(including how to run one test), a few conventions, workflow decisions and gotchas.
+
+You could use `AGENTS.md` instead (also read by all these surfaces [9][19]); pick one so the
+two don't drift. `copilot init` / `/init` can draft a first version [19].
+
+### Path-specific instructions (`.github/instructions/*.instructions.md`)
+`applyTo` globs scope a file to matching paths [9]; use them for conventions that only apply to
+some files, such as tests, instead of growing the main file [2].
+- `tests.instructions.md` → `tests/**/*.py`
+- `harness-scripts.instructions.md` → hooks, scripts, workflows
+- `code-review.instructions.md` → `**`, with `excludeAgent: "cloud-agent"`, so it is review-only [9].
+  (The CLI also skips it.)
+
+### Skills (`.github/skills/<name>/SKILL.md`)
+A skill packages a multi-step team procedure [1][2]. Copilot reads only each skill's `name` and
+`description` until one matches, then loads the body, then any referenced files (progressive
+disclosure) [3]. Every skill is also a slash command [3][19]. Skills with side effects
+(`release`, `plan-features`) set `disable-model-invocation: true` so they run only when you
+type them [3].
+
+| Skill | Purpose |
+| --- | --- |
+| `/spec` | Interview you, write SPEC.md. |
+| `/plan-features` | Spec → `feature_list.json` (initializer session). |
+| `/next-feature` | One feature per session, verified and committed. |
+| `/release` | Version bump, changelog, tag, push tag. |
+| `/write-adr` | Record a decision in `docs/adr/`. |
+
+**Why no prompt files?** VS Code now calls `.github/prompts/*.prompt.md` legacy and Local-harness
+only; the Copilot harness and the CLI don't load them. Use skills for new work [1][6][19].
+
+### Custom agents (`.github/agents/*.agent.md`)
+A custom agent gives a recurring role focused guidance, tools and a model; you can switch to it
+or Copilot can hand it a task when the description fits [1][19]. `tools` uses Copilot's aliases
+(`read`, `search`, `edit`, `execute`, `web`, `agent`, `todo`) [10]; `model` accepts one model or
+an ordered list to fall back through [4][19].
+
+| Agent | Tools | Model | Notes |
+| --- | --- | --- | --- |
+| `planner` | read, search, web, edit | Opus 5.5 → Sonnet 5.5 | Writes only the plan file; `handoffs` adds a **Build this plan** button in VS Code (ignored on GitHub.com [10]). |
+| `reviewer` | read, search, execute | Opus 5.5 → Sonnet 5.5 | No `edit` tool; told to use read-only git only. Scripted runs also `--deny-tool='write'`. |
+| `security-reviewer` | read, search, execute | Opus 5.5 | Exploitable issues only, with severity and fix. |
+| `codebase-scout` | read, search | Haiku 5.5 | `user-invocable: false`: Copilot delegates lookups to it; it is not in the picker. |
+
+The same files work as cloud-agent custom agents on GitHub.com [10][17].
+
+### Hooks (`.github/hooks/harness.json` + `scripts/`)
+Hooks run your scripts at lifecycle events; the script reads one JSON event on stdin and prints
+one JSON object on stdout [5][11][19]. The file format (`"version": 1`, camelCase events,
+`bash` + `powershell` commands, `timeoutSec`) is shared by VS Code's Copilot harness, the CLI and
+cloud agent [5][6][11]; cloud agent runs only the `bash` command [11].
+
+| Script | Event | Behaviour |
+| --- | --- | --- |
+| `session_context.py` | sessionStart | Returns `additionalContext`: branch, uncommitted files, recent commits, last progress entries, open features. |
+| `protect_paths.py` | preToolUse | Returns `permissionDecision: "deny"` for edits to `migrations/*`, `src/*/_generated/*`, `*.lock`, and for any read, edit or shell command touching `.env` files (not `.env.example`). |
+| `format_on_edit.py` | postToolUse | `ruff format` + `ruff check --fix` on edited Python files; unfixable lint goes back as `additionalContext`. |
+| `quality_gate.py` | agentStop | If the tree has changes, runs ruff, mypy and pytest; on failure returns `decision: "block"` with the output as `reason`, which makes Copilot take another turn [11]. Gives up after 3 blocks in a row (`HARNESS_STOP_GATE_MAX`); Copilot itself stops after 8 [11]. `HARNESS_STOP_GATE=0` disables it. |
+
+Design notes from the docs:
+- A preToolUse hook that crashes **denies** the call; one that times out lets it run [11][19].
+  Every script therefore catches its own errors and answers `{}`.
+- Tool names differ between clients (Copilot's file tools are `edit`, `create`,
+  `str_replace_editor`, `apply_patch` [11]), and payloads come in camelCase
+  (`toolName`/`toolArgs`) or Claude style (`tool_name`/`tool_input`) [19]. `hookio.py` accepts
+  all of these and filters inside the script rather than relying on a `matcher`.
+- Review hook scripts before enabling them; hooks run code [2]. `chat.useHooks: false` in User
+  settings turns repository hooks off in VS Code [5].
+
+`tests/test_hooks.py` feeds every hook realistic events, so a broken hook fails CI rather than a session.
+
+### Permissions
+There is no committed allow-list file for Copilot the way Claude Code has one. Approvals are:
+- **VS Code:** your User-level terminal auto-approve rules and permission level [7] (section 2).
+- **CLI interactive:** answer prompts with *"don't ask again in this repo"*; saved in
+  `~/.copilot/permissions-config.json` [19].
+- **CLI scripted:** `--allow-tool` / `--deny-tool` per run [13][19] (see `scripts/`).
+- **Everywhere:** the preToolUse hook, which is committed and enforced for everyone.
+- Organization-wide rules belong in Copilot policy and managed settings, which project files
+  can't override [19].
+
+### MCP (`.mcp.json`)
+Workspace MCP servers, in the `mcpServers` format, read by VS Code's Copilot harness [6] and the
+CLI once the folder is trusted [19]. (`.vscode/mcp.json` is the Local-harness format; the CLI
+doesn't read it [19].) Cloud agent and code review use the repository's MCP settings on
+GitHub.com instead [8]. Start empty; add a server only for a tool Copilot can't reach from the shell.
+
+### `scripts/` and `.github/copilot/settings.json`
+- `models.sh`: model IDs for scripts and workflows (override with env vars).
+- `copilot_review.sh`, `run_unattended.sh`: see sections 4 and 5.
+- `.github/copilot/settings.json`: repo defaults for the CLI; ours sets `"model": "claude-sonnet-5.5"`
+  (written by `copilot config --repo model claude-sonnet-5.5`) [19].
+
+## 7. Models and cost
+
+Copilot lists Claude Sonnet 5.5, Opus 5.5 and Haiku 5.5 as generally available [18]. The CLI's
+runtime IDs are `claude-sonnet-5.5`, `claude-opus-5.5` and `claude-haiku-5.5` (`copilot help
+config` lists them) [19].
+
+- **Everyday work: Sonnet 5.5.** Pick it in VS Code's model picker; the CLI uses it by default in
+  this repo. Choosing a model doesn't change the harness: a Claude model in a Copilot session
+  still runs on the Copilot harness [6].
+- **Planning, review, hard bugs: Opus 5.5.** The `planner`, `reviewer` and `security-reviewer`
+  agents switch to it automatically. Raise reasoning with `--reasoning-effort` in the CLI when a
+  problem is subtle [19].
+- **Lookups: Haiku 5.5** via `codebase-scout`.
+- **Cost controls:** `/usage` in the CLI shows limits; `--max-ai-credits` caps a session [19];
+  scripted runs write `--usage-output-file`. In Actions with `GITHUB_TOKEN`, usage is billed to
+  the organization; use its budgets and dashboards [14]. Model multipliers are on GitHub's
+  "Models and pricing" page [18].
+- Copilot code review doesn't take a model choice; you set review effort instead [15].
+- Use `/clear` or a new chat between unrelated tasks to keep context focused [12].
+
+## 8. Mapping from the Claude Code harness
+
+| Claude Code harness | Copilot harness (this template) |
+| --- | --- |
+| `CLAUDE.md` | `.github/copilot-instructions.md` |
+| `.claude/rules/*.md` (`paths:`) | `.github/instructions/*.instructions.md` (`applyTo:`) |
+| `.claude/skills/` | `.github/skills/` (same SKILL.md format) |
+| `.claude/agents/*.md` | `.github/agents/*.agent.md` (`tools` aliases, `model` list, `handoffs`) |
+| `.claude/settings.json` hooks | `.github/hooks/harness.json` (camelCase events, JSON on stdout) |
+| Stop hook, exit 2 | agentStop hook, `{"decision": "block", "reason": ...}` |
+| PreToolUse exit 2 | preToolUse `{"permissionDecision": "deny", ...}` |
+| `settings.json` permissions | User auto-approve settings (VS Code), `--allow-tool`/`--deny-tool` (CLI), plus the hook |
+| `claude -p` loop | `copilot -p` loop with `--trust-folder`, `--max-ai-credits` |
+| `claude-code-action` review | Native Copilot code review ruleset (+ optional CLI review workflow) |
+| `@claude` in issues | Assign issue to Copilot / `@copilot` in PR comments / `/delegate` |
+| `claude-progress.txt` | `copilot-progress.txt` |
+
+The Copilot CLI also reads `.claude/skills`, `.claude/agents`, `CLAUDE.md` and Claude-style hook
+names [19], so a repository can carry both setups; keep one source of truth per concept.
+
+## 9. Adapting the template
+
+1. **Replace the sample app.** Delete `src/taskapp` and its tests, add your code, update `pyproject.toml`.
+2. **Other languages.** Keep the structure; change the commands in the places that must agree:
+   `Makefile`, `copilot-instructions.md` Commands, `quality_gate.py` CHECKS, `init.sh`, and
+   `copilot-setup-steps.yml`. Add a branch in `format_on_edit.py` (prettier, gofmt, rustfmt).
+3. **Protected paths.** Edit `PROTECTED` in `protect_paths.py` and its test cases.
+4. **Instructions.** Rewrite them for your project. Add a line only after you've corrected
+   Copilot about the same thing twice, and stop when the need is met [2].
+5. **Skills and agents.** Check marketplaces for an existing skill or plugin before writing one,
+   and review its files before installing [2]. Turn your runbooks into skills.
+6. **Share across repos.** Bundle skills, agents, hooks and MCP servers as an agent plugin [1],
+   or put org-wide agents in the organization's `.github` repository [8].
+
+## 10. Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| Hooks or MCP servers don't load | Trust the workspace (VS Code) or folder (CLI) [5][19]. In VS Code check *Chat: Open Customizations → Hooks*; turn on `chat.hooks.showWarnings` [5]. In the CLI, `/env`. |
+| A skill never auto-triggers | Sharpen its `description`; verify by running it as a slash command in a fresh chat [3]. |
+| `model` in an agent is ignored | Use the runtime ID (`claude-opus-5.5`); `copilot help config` lists them [4][19]. Your plan or org policy may not enable that model [18]. |
+| Terminal commands keep asking in VS Code | Put auto-approve rules in User settings, not workspace [7]. |
+| `copilot -p` denies every tool | Non-interactive runs deny anything not pre-approved; add `--allow-tool` rules [14][19]. |
+| CLI in Actions fails to authenticate | Add `copilot-requests: write`; for personal repos set `COPILOT_GITHUB_TOKEN` [14]. |
+| Cloud agent can't build | Run `copilot-setup-steps.yml` from the Actions tab; it must be on the default branch [16]. |
+| agentStop keeps blocking on something unrelated | Fix the failing check, or set `HARNESS_STOP_GATE=0` for an exploratory session. |
+| Prompt files from an older setup do nothing | Convert them to skills (VS Code's Migrations view does this) [6]. |
+
+## How this template was checked
+
+`make check` passes (ruff, mypy strict on the app and the hook scripts, 40 tests including 23
+hook tests). Copilot CLI 1.0.123 discovers the five skills and the repository and path
+instructions, and accepts every flag the scripts pass. A signed-in Copilot session was not
+available where the template was built, so run one `/next-feature` session yourself to confirm
+the hooks fire in your VS Code and CLI.
+
+## Sources
+
+Retrieved December 2026. Copilot changes quickly; re-check these when something behaves differently.
+File names like `quality_gate.py` and the sample app are this template's own choices.
+
+**Microsoft (VS Code)**
+1. Customize agents for your workflow (overview): https://code.visualstudio.com/docs/agent-customization/overview
+2. Configure AI for your codebase (guide): https://code.visualstudio.com/docs/agents/guides/customize-copilot-guide
+3. Use Agent Skills in VS Code: https://code.visualstudio.com/docs/agent-customization/agent-skills
+4. Custom agent file reference: https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference
+5. Configure agent hooks in VS Code: https://code.visualstudio.com/docs/agent-customization/hooks
+6. Copilot harness: Choose an agent harness https://code.visualstudio.com/docs/agents/run/agent-harnesses ;
+   Migrate customizations https://code.visualstudio.com/docs/agent-customization/migrate-customizations ;
+   "The Copilot harness" (VS Code blog, 2026-11-18) https://code.visualstudio.com/blogs/2026/11/18/copilot-harness ;
+   VS Code retires the Local harness in February 2027 (GitHub changelog) https://github.blog/changelog/2026-11-16-vs-code-retires-the-local-harness-in-february-2027
+7. Manage approvals and permissions: https://code.visualstudio.com/docs/agents/run/approvals
+
+**GitHub**
+
+8. Copilot customization cheat sheet: https://docs.github.com/en/copilot/reference/customization-cheat-sheet
+9. Adding repository custom instructions: https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions
+10. Custom agents configuration: https://docs.github.com/en/copilot/reference/custom-agents-configuration
+11. Hooks reference: https://docs.github.com/en/copilot/reference/hooks-reference
+12. Copilot CLI best practices: https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-best-practices
+13. Copilot CLI programmatic reference: https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference
+14. Using Copilot CLI in GitHub Actions: https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli-in-actions ;
+    Automating tasks with Copilot CLI and GitHub Actions https://docs.github.com/en/copilot/how-tos/copilot-cli/automate-copilot-cli/automate-with-actions ;
+    Copilot CLI no longer needs a PAT in GitHub Actions (changelog, 2026-07-02) https://github.blog/changelog/2026-07-02-copilot-cli-no-longer-needs-a-personal-access-token-in-github-actions/
+15. Configuring automatic code review by Copilot: https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-automatic-review
+16. Customizing Copilot cloud agent's development environment: https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment
+17. Getting the best results from Copilot cloud agent: https://docs.github.com/en/copilot/tutorials/cloud-agent/get-the-best-results
+18. Supported AI models in Copilot: https://docs.github.com/en/copilot/reference/ai-models/supported-models
+19. Copilot CLI built-in help, version 1.0.123: `copilot help hooks`, `skills`, `agents`, `permissions`,
+    `limits`, `mcp`, `config`, `environment`, `commands`, and `copilot --help`
+
+**Other**
+
+20. Effective harnesses for long-running agents (Anthropic Engineering): https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents
+    (the feature list / progress file / init script pattern; not a GitHub source)
