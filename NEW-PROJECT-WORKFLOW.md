@@ -2,6 +2,7 @@
 
 A checklist for starting a new project from `claude-dev-harness` (or `copilot-dev-harness`).
 Full details: section 3 of `docs/USAGE.md` in either template.
+For a project that is already partly built, see [EXISTING-PROJECT-WORKFLOW.md](EXISTING-PROJECT-WORKFLOW.md).
 
 **Habits:** start each step in a fresh session (`/clear` in Claude Code, a new chat in VS Code
 Copilot) so it works from the files, not an old conversation. Change the plan only through the
