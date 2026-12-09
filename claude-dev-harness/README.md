@@ -67,7 +67,7 @@ implements it, verifies it from the CLI, runs `.\make.ps1 check` (the Stop hook 
 otherwise), flips `passes`, logs progress and commits.
 
 For GitHub: run `/install-github-app` inside Claude Code (or see
-[docs/USAGE.md#4-ci-and-pull-requests](docs/USAGE.md#4-ci-and-pull-requests)) and add the
+[docs/USAGE.md#5-ci-and-pull-requests](docs/USAGE.md#5-ci-and-pull-requests)) and add the
 `ANTHROPIC_API_KEY` secret.
 
 **Read [docs/USAGE.md](docs/USAGE.md)** for the full guide: daily workflow, each component,

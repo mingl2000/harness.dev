@@ -7,14 +7,15 @@ blog posts; section references point to the [Sources](#sources) at the end.
 **Contents**
 1. [The idea in one paragraph](#1-the-idea-in-one-paragraph)
 2. [First-time setup](#2-first-time-setup)
-3. [Daily workflow](#3-daily-workflow)
-4. [CI and pull requests](#4-ci-and-pull-requests)
-5. [Long-running and unattended work](#5-long-running-and-unattended-work)
-6. [The components, one by one](#6-the-components-one-by-one)
-7. [Models, effort and cost](#7-models-effort-and-cost)
-8. [Adapting the template](#8-adapting-the-template)
-9. [Troubleshooting](#9-troubleshooting)
-10. [Sources](#sources)
+3. [Starting a brand-new project](#3-starting-a-brand-new-project)
+4. [Daily workflow](#4-daily-workflow)
+5. [CI and pull requests](#5-ci-and-pull-requests)
+6. [Long-running and unattended work](#6-long-running-and-unattended-work)
+7. [The components, one by one](#7-the-components-one-by-one)
+8. [Models, effort and cost](#8-models-effort-and-cost)
+9. [Adapting the template](#9-adapting-the-template)
+10. [Troubleshooting](#10-troubleshooting)
+11. [Sources](#sources)
 
 ---
 
@@ -64,7 +65,141 @@ gitignored [1].
 **API credentials for scripts** (`.\make.ps1 review`, `harness/review.py`): run `ant auth login` once
 on your machine, or set `ANTHROPIC_API_KEY`. Claude Code itself uses its own login.
 
-## 3. Daily workflow
+## 3. Starting a brand-new project
+
+Use this when the template is the starting point for a new product rather than an existing
+codebase. Each phase writes a file that the next phase reads, and each phase starts in a fresh
+session (`/clear`) so Claude works from what was written down, not from a long chat [1]:
+
+| Phase | Tool | Output |
+| --- | --- | --- |
+| 1. Requirements | `/spec` | `SPEC.md` (or `specs/<area>.md`) |
+| 2. Technology choices | plan mode + `/write-adr` | `docs/adr/0002-...` onward |
+| 3. Architecture preferences | CLAUDE.md, `.claude/rules/`, hooks and checks | conventions, each where it is enforced |
+| 4. Plan | `/plan-features` | `feature_list.json`, updated `init.ps1` |
+| 5. Build | `/next-feature` | one verified, committed feature per session [5] |
+
+Requirements come before technology, because the choice of stack depends on them: scale, where
+it runs, budget, the team's skills.
+
+### Step 0: copy the template
+
+```powershell
+Copy-Item -Recurse claude-dev-harness my-project; cd my-project
+Remove-Item -Recurse -Force .git, .venv, .mypy_cache, .pytest_cache, .ruff_cache, *.egg-info -ErrorAction SilentlyContinue
+git init; git add -A; git commit -m "Start from Claude dev harness"
+```
+
+Keep the sample app (`src/taskapp`) until your stack is chosen, so `.\make.ps1 check` and the
+Stop hook keep working in the meantime.
+
+### Step 1: requirements with `/spec`
+
+```text
+/spec An expense tracker for a 5-person team: log expenses with receipts, monthly report per
+person, export CSV. Web UI, hosted on our Azure subscription.
+```
+
+Claude interviews you in small batches until it can write the spec without guessing [1], then
+writes `SPEC.md`: Goal, Non-goals, Behaviour (numbered requirements), Edge cases, Acceptance
+checks, Open questions.
+
+- **Constraints.** Answer the non-functional questions during the interview, or add a
+  *Constraints* section to `.claude/skills/spec/SKILL.md`: scale, latency, security and
+  compliance, hosting, budget, team skills, deadline. These drive most technology choices.
+- **Acceptance checks** must be commands or observable results, not "works well". They become
+  the `steps` in `feature_list.json` later.
+- **Larger products:** one file per area, `specs/<area>.md`.
+
+### Step 2: technology choices, one ADR per decision
+
+Decide in roughly this order: language and runtime, framework, data store, hosting and
+deployment, auth, then anything else that is expensive to reverse. Start each decision in plan
+mode (Shift+Tab) so Claude researches and proposes before it writes anything [2]:
+
+```text
+Read SPEC.md, especially Constraints. Compare three options for the web backend (for example
+FastAPI, Django, ASP.NET Core) against those constraints in a table. Recommend one, then
+/write-adr with Status: proposed.
+```
+
+`/write-adr` follows `docs/adr/0000-template.md`: Context, Decision, Consequences, Alternatives
+considered. Review each ADR yourself and set it to `accepted`. The ADRs record why the stack is
+what it is, for people and for later Claude sessions.
+
+**Then make the template match the stack.** These places must agree, or the Stop hook and CI
+will check the wrong things. Ask Claude to change them in one task, and to delete `src/taskapp`
+and its tests at the same time (keep `tests/test_hooks.py`):
+
+| What | Where |
+| --- | --- |
+| Commands (install, lint, test, typecheck) | `make.ps1`, `CLAUDE.md` Commands |
+| What "done" means | `CHECKS` in `.claude/hooks/quality_gate.py` |
+| Formatting after each edit | `.claude/hooks/format_on_edit.py` (e.g. `prettier --write`, `dotnet format`) |
+| Setup and smoke check | `init.ps1`, plus `pyproject.toml`, `package.json` or `.csproj` |
+| CI | `.github/workflows/ci.yml` |
+| Commands Claude may run without asking | `permissions.allow` in `.claude/settings.json` |
+
+### Step 3: architecture preferences, each where it is enforced
+
+Put each preference at the lightest level that still works. Everything in CLAUDE.md is loaded
+in every session, so it has to stay short [1][6]:
+
+| How strict | Where | Example |
+| --- | --- | --- |
+| Why we decided it | `docs/adr/NNNN-*.md` | Layered architecture: the domain has no framework imports, because... |
+| Applies to every task | `CLAUDE.md`, one line pointing at the ADR | `- Layers: api -> services -> domain <- repositories. Domain imports nothing from api/ or db/ (ADR 0004).` |
+| Applies to some files | `.claude/rules/<topic>.md` with `paths:` [6] | API conventions for `src/api/**`, migration rules for `migrations/**` |
+| No exceptions | a hook, or a test or lint rule in `.\make.ps1 check` [1][9] | `PROTECTED` in `protect_paths.py`; an import-layering test |
+
+A path-scoped rule, in the same form as `.claude/rules/tests.md`:
+
+```markdown
+---
+paths:
+  - "src/api/**/*.py"
+---
+- Endpoints validate input, call one service function, and map errors to HTTP. No DB access here.
+- Every endpoint has request/response models; never return ORM objects.
+- Raise domain exceptions; src/api/errors.py maps them to HTTP responses (ADR 0005).
+```
+
+- **Enforce what matters with a check, not a sentence.** If a rule must never break, make the
+  quality gate fail when it does. A CLAUDE.md line is followed almost every time; a hook or a
+  failing check every time [1].
+- **Add a CLAUDE.md line only after correcting Claude about the same thing twice** (see
+  [Adapting the template](#9-adapting-the-template)).
+- **Whole-system overview** goes in `docs/architecture.md`; give CLAUDE.md a one-line pointer
+  to it so Claude reads it when it needs to, instead of loading it every session.
+
+### Step 4: plan with `/plan-features`
+
+In a fresh session, `/plan-features` turns the spec into an ordered `feature_list.json`, updates
+`init.ps1` for the new stack, logs to `claude-progress.txt` and commits [5]. Make **F-001 a
+walking skeleton**: the smallest end-to-end slice (app starts, one endpoint or screen, database
+connected, CI green), so every later feature builds on a baseline that already runs. Review the
+list before building: after this, sessions may only flip `passes`.
+
+### Step 5: build
+
+Run `/next-feature` once per session, or `.\scripts\run_unattended.ps1` on a branch (see
+[Long-running and unattended work](#6-long-running-and-unattended-work)). Before each PR, have
+the `reviewer` subagent check the diff against the spec. If an architecture question comes up
+mid-build, stop and write an ADR rather than letting a feature decide it.
+
+### What you end up with
+
+```text
+SPEC.md                    what and why: requirements, constraints, acceptance checks
+docs/adr/0002..NNNN        how and why: stack and architecture decisions
+docs/architecture.md       optional overview, read on demand
+CLAUDE.md                  short: commands, plus one-line pointers to key ADRs
+.claude/rules/*.md         conventions for specific folders
+.claude/hooks, make.ps1    the rules that cannot be broken
+feature_list.json          the plan; each feature with its verification steps
+```
+
+## 4. Daily workflow
 
 ### Small, clear change
 Just ask, specifically. Name the file, the symptom and what "fixed" looks like [1]:
@@ -99,7 +234,7 @@ Run separate tasks in separate git worktrees so edits don't collide: `claude -w 
 `.worktreeinclude` lists gitignored files (like `.env`) to copy into each worktree, and
 `.\init.ps1` makes a fresh worktree runnable.
 
-## 4. CI and pull requests
+## 5. CI and pull requests
 
 Three workflows, all in `.github/workflows/`:
 
@@ -125,7 +260,7 @@ Anthropic teams describe automating PR comments through GitHub Actions in exactl
 The workflows set `--max-turns`, timeouts and concurrency groups to cap cost, as the GitHub
 Actions docs recommend [3].
 
-## 5. Long-running and unattended work
+## 6. Long-running and unattended work
 
 ### The multi-session harness
 For work bigger than one session (a whole spec, a migration), the template uses the pattern from
@@ -149,7 +284,8 @@ Flow:
 The sample `feature_list.json` has three features for the sample app so you can try it now.
 
 ### Running Claude unattended
-`.\scriptsun_unattended.ps1 [-MaxSessions 5]` loops `claude -p "/next-feature"` in fresh sessions
+`.\scripts
+un_unattended.ps1 [-MaxSessions 5]` loops `claude -p "/next-feature"` in fresh sessions
 on the current branch (it refuses to run on `main`). Before you start any unattended run, answer
 the five questions from the best-practices guide [1]:
 
@@ -166,7 +302,7 @@ Try it on one session first, read the transcript (`.claude-run-1.json`), fix the
 skill, then let it run longer [1]. Anthropic teams describe the same "write code, run tests,
 iterate" autonomous loop [4].
 
-## 6. The components, one by one
+## 7. The components, one by one
 
 ### CLAUDE.md
 Loaded into every session, so every line costs attention on every task [1]. Ours holds only what
@@ -234,7 +370,7 @@ isolation, turn on the sandbox with `/sandbox` [1].
   server-side refusal fallback on Opus/Sonnet). `.\make.ps1 review` runs it on your branch; exit code 1
   means blocking issues.
 
-## 7. Models, effort and cost
+## 8. Models, effort and cost
 
 - Claude Code defaults to **Opus 5.5 at medium effort** on most plans [1]. Raise effort
   (`/effort high` or `xhigh`) for subtle bugs, flaky tests and schema changes; lower it
@@ -247,12 +383,12 @@ isolation, turn on the sandbox with `/sandbox` [1].
 - Check `/usage` to see where tokens went. `/clear` between tasks; keep MCP servers you don't use
   disabled [1].
 
-## 8. Adapting the template
+## 9. Adapting the template
 
 1. **Replace the sample app.** Delete `src/taskapp` and its tests, add your code, and update
    `pyproject.toml`.
 2. **Other languages.** Keep the structure; change the commands in three places that must agree:
-   `Makefile` (or `package.json` scripts), `CLAUDE.md` Commands, and `quality_gate.py` CHECKS.
+   `make.ps1` (or `package.json` scripts), `CLAUDE.md` Commands, and `quality_gate.py` CHECKS.
    Add a branch in `format_on_edit.py` (e.g. `prettier --write`, `gofmt -w`, `rustfmt`).
 3. **Protected paths.** Edit `PROTECTED` in `protect_paths.py` and its test cases.
 4. **CLAUDE.md.** Rewrite it for your project. Add a line only after you have corrected Claude
@@ -264,7 +400,7 @@ isolation, turn on the sandbox with `/sandbox` [1].
    `--help`), otherwise add an MCP server to `.mcp.json` [1].
 7. **Org-wide policy** belongs in managed settings, which no project file can override [1].
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
