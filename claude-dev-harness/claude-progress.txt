@@ -1,0 +1,4 @@
+# Progress log for multi-session work. Each session appends an entry; never rewrite old entries.
+# Format: date | feature id | what changed | how it was verified | notes for the next session
+
+2026-12-09 | setup | Template created with sample app and three example features (F-001..F-003). | make check passes. | Replace feature_list.json with your own via /spec then /plan-features.

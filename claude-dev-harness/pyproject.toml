@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taskapp"
+version = "0.1.0"
+description = "Sample app for the Claude dev harness template (replace with your own code)."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10"]
+ai = ["anthropic>=0.70"]
+
+[project.scripts]
+taskapp = "taskapp.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src", "."]
+include = ["taskapp*", "harness*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "S"]
+ignore = ["S101"]  # asserts are fine in tests
+
+[tool.ruff.lint.per-file-ignores]
+".claude/hooks/*.py" = ["S603", "S607"]
+"harness/*.py" = ["S603", "S607"]
+"tests/*.py" = ["S603", "S607", "S108"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src", "harness"]

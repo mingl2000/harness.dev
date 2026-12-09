@@ -1,0 +1,44 @@
+# Optional alternative to claude-code-review.yml: a small Python script calls the Claude API
+# directly (harness/review.py) and posts one summary comment. Useful when you can't install
+# the GitHub App, or want full control of the prompt. Runs on demand by default; add
+# `pull_request:` to `on:` to run it on every PR.
+name: SDK Review (optional)
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number to review"
+        required: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[ai]"
+      - name: Check out the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr checkout "${{ inputs.pr }}"
+      - name: Review
+        id: review
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          HARNESS_REVIEW_MODEL: claude-opus-5-5
+        run: python -m harness.review --base origin/main --out review.md || echo "blocking=true" >> "$GITHUB_OUTPUT"
+      - name: Post comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment "${{ inputs.pr }}" --body-file review.md
+      - name: Fail on blocking issues
+        if: steps.review.outputs.blocking == 'true'
+        run: exit 1
