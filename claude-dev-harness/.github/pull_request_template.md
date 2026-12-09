@@ -5,6 +5,6 @@
 <!-- Commands you ran and what they showed. "Tests pass" alone is not enough. -->
 
 ## Checklist
-- [ ] `make check` passes locally
+- [ ] `.\make.ps1 check` passes locally
 - [ ] New behaviour has tests
 - [ ] Reviewed by a human (Claude review is advisory)

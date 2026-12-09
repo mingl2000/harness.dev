@@ -42,3 +42,8 @@ ignore = ["S101"]  # asserts are fine in tests
 python_version = "3.10"
 strict = true
 files = ["src", "harness"]
+
+[[tool.mypy.overrides]]
+# Optional dependency (the `ai` extra): don't fail typecheck when it isn't installed.
+module = ["anthropic", "anthropic.*"]
+ignore_missing_imports = true

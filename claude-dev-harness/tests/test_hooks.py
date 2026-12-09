@@ -33,11 +33,14 @@ def run_hook(name: str, payload: dict[str, object], **env: str) -> subprocess.Co
         ("src/taskapp/_generated/client.py", True),
         ("uv.lock", True),
         ("src/taskapp/store.py", False),
-        ("/tmp/elsewhere/migrations/x.sql", False),
+        ("<outside>/elsewhere/migrations/x.sql", False),
     ],
 )
 def test_protect_paths(path: str, blocked: bool) -> None:
-    file_path = path if path.startswith("/") else str(ROOT / path)
+    outside = Path(ROOT.anchor) / "outside-repo"
+    file_path = (
+        path.replace("<outside>", str(outside)) if path.startswith("<") else str(ROOT / path)
+    )
     result = run_hook("protect_paths.py", {"tool_input": {"file_path": file_path}})
     assert result.returncode == (2 if blocked else 0), result.stderr
 
@@ -114,5 +117,8 @@ def test_settings_json_is_valid_and_points_at_existing_hooks() -> None:
     for groups in settings["hooks"].values():
         for group in groups:
             for hook in group["hooks"]:
-                script = hook["command"].split("/.claude/hooks/")[1].split()[0].strip('"')
+                # Exec form (no shell): the script path is one of the args.
+                scripts = [a for a in hook["args"] if "/.claude/hooks/" in a]
+                assert len(scripts) == 1, hook
+                script = scripts[0].split("/.claude/hooks/")[1]
                 assert (HOOKS / script).exists(), script

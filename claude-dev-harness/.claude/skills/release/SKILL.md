@@ -5,7 +5,7 @@ disable-model-invocation: true
 ---
 1. Make sure you are on `main` with a clean working tree and up to date with origin. If not,
    stop and ask.
-2. Run `make check`. If anything fails, stop and report.
+2. Run `.\make.ps1 check`. If anything fails, stop and report.
 3. Decide the new version from the changes since the last tag (`git describe --tags --abbrev=0`):
    breaking change = major, new feature = minor, fixes only = patch. Confirm it with the user.
 4. Update `version` in pyproject.toml and `__version__` in src/taskapp/__init__.py.

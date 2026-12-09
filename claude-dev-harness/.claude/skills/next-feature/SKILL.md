@@ -8,13 +8,13 @@ clean, mergeable state. Follow this routine:
 **Get your bearings**
 1. Read `claude-progress.txt` and `git log --oneline -20` to see what earlier sessions did.
 2. Read `feature_list.json` and pick the highest-priority feature with `"passes": false`.
-3. Run `./init.sh`. If the smoke check fails, fix that first: never build on a broken baseline.
+3. Run `.\init.ps1`. If the smoke check fails, fix that first: never build on a broken baseline.
 
 **Build one feature**
 4. Write a failing test for the feature's behaviour, then implement until it passes.
 5. Verify the feature the way a user would, following its `steps` (run the CLI, hit the
    endpoint, look at the output). Unit tests alone are not proof.
-6. Run `make check`. Everything must pass, including tests from earlier features.
+6. Run `.\make.ps1 check`. Everything must pass, including tests from earlier features.
 
 **Hand off**
 7. Set only that feature's `"passes"` to `true`. Never delete features or edit their

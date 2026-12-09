@@ -1,9 +1,11 @@
 # Commands
-- Install: `make install` (add the Anthropic SDK with `make install-ai`)
-- All checks (what CI runs): `make check`
-- One test file: `python3 -m pytest tests/test_store.py -q`; one test: add `-k <name>`
-- Lint/format: `make lint` / `make format`. Typecheck: `make typecheck` (mypy strict on src/ and harness/)
-- Fresh checkout or worktree to a working state: `./init.sh`
+- Dev environment is Windows + PowerShell. Use `python` (not `python3`, which is often the
+  Microsoft Store stub). Task runner is `make.ps1` (there is no `make`).
+- Install: `.\make.ps1 install` (add the Anthropic SDK with `.\make.ps1 install-ai`)
+- All checks (what CI runs): `.\make.ps1 check`
+- One test file: `python -m pytest tests/test_store.py -q`; one test: add `-k <name>`
+- Lint/format: `.\make.ps1 lint` / `.\make.ps1 format`. Typecheck: `.\make.ps1 typecheck` (mypy strict on src/ and harness/)
+- Fresh checkout or worktree to a working state: `.\init.ps1`
 
 # Conventions
 - src/taskapp is a sample app. models.py is pure (no I/O); all file access goes through store.py.
@@ -18,5 +20,5 @@
 
 # Gotchas
 - The Stop hook runs ruff, mypy and pytest whenever the working tree has changes; set
-  HARNESS_STOP_GATE=0 to turn it off for exploratory sessions.
+  `$env:HARNESS_STOP_GATE = '0'` to turn it off for exploratory sessions.
 - TASKAPP_DB overrides the default tasks.json path; tests must use the tmp_path fixtures.

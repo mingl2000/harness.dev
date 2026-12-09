@@ -11,7 +11,7 @@ environment so that later sessions can make steady progress one feature at a tim
    `{"id": "F-001", "category": "...", "description": "...", "steps": ["how to verify", ...], "passes": false}`.
    Make each feature small enough to finish and verify in one session, and make `steps`
    concrete checks (a test to write, a command and its expected output).
-3. Make sure `init.sh` brings the project to a runnable, testable state (install, then a smoke
+3. Make sure `init.ps1` brings the project to a runnable, testable state (install, then a smoke
    check). Update it if this spec needs more (a dev server, a database, fixtures).
 4. Append a dated entry to `claude-progress.txt` saying the plan was created and how many
    features it has.

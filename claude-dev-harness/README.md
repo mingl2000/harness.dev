@@ -15,14 +15,14 @@ The layout follows Anthropic's **published** Claude Code guidance and engineerin
 | --- | --- |
 | `CLAUDE.md` | Short project memory: commands, conventions, gotchas. Loaded every session. |
 | `.claude/settings.json` | Team permissions (allow / ask / deny) and hooks. Committed. |
-| `.claude/hooks/` | `protect_paths.py` (block edits to protected files), `format_on_edit.py` (ruff after every edit), `quality_gate.py` (Stop hook: lint + types + tests must pass), `session_context.sh` (repo state at start). |
+| `.claude/hooks/` | `protect_paths.py` (block edits to protected files), `format_on_edit.py` (ruff after every edit), `quality_gate.py` (Stop hook: lint + types + tests must pass), `session_context.ps1` (repo state at start). |
 | `.claude/agents/` | `reviewer` (read-only, checks diff against spec), `security-reviewer` (Opus), `codebase-scout` (Haiku, cheap lookups). |
 | `.claude/skills/` | `/spec`, `/plan-features`, `/next-feature`, `/release`, `/write-adr`. |
 | `.claude/rules/` | Rules that load only for matching paths (tests, harness scripts). |
-| `feature_list.json`, `claude-progress.txt`, `init.sh` | Long-running, multi-session harness (one feature per session). |
-| `scripts/run_unattended.sh` | Runs `/next-feature` headlessly, session after session, on a branch. |
+| `feature_list.json`, `claude-progress.txt`, `init.ps1` | Long-running, multi-session harness (one feature per session). |
+| `scripts/run_unattended.ps1` | Runs `/next-feature` headlessly, session after session, on a branch. |
 | `harness/` | `models.py` (model IDs in one place) and `review.py` (Claude API diff review). |
-| `.github/workflows/` | `ci.yml` (make check), `claude.yml` (@claude mentions), `claude-code-review.yml` (PR review), `sdk-review.yml` (optional API-based review). |
+| `.github/workflows/` | `ci.yml` (`make.ps1 check` on Windows), `claude.yml` (@claude mentions), `claude-code-review.yml` (PR review), `sdk-review.yml` (optional API-based review). |
 | `src/taskapp/`, `tests/` | A tiny sample app (task tracker CLI) with tests, to show the loop working. Replace it. |
 
 ## Models
@@ -37,14 +37,20 @@ Change them in `harness/models.py`, the `model:` line of each agent file, and `c
 
 ## Quick start
 
-```bash
-# 1. Make it yours
-git clone <this-template> my-project && cd my-project
-rm -rf .git && git init && git add -A && git commit -m "Start from Claude dev harness"
+This template targets **Windows + PowerShell** (7+ recommended; Windows PowerShell 5.1 works).
+`make.ps1` replaces a Makefile, and `init.ps1` / `scripts/run_unattended.ps1` replace shell scripts.
 
-# 2. Install and check everything works
-make install          # app + pytest, ruff, mypy
-make check            # lint + typecheck + tests (what CI and the Stop hook run)
+```powershell
+# 0. Once per machine, if local scripts are blocked
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+# 1. Make it yours
+git clone <this-template> my-project; cd my-project
+Remove-Item -Recurse -Force .git; git init; git add -A; git commit -m "Start from Claude dev harness"
+
+# 2. Install and check everything works (optionally in a venv: python -m venv .venv; .venv\Scripts\Activate.ps1)
+.\make.ps1 install    # app + pytest, ruff, mypy
+.\make.ps1 check      # lint + typecheck + tests (what CI and the Stop hook run)
 
 # 3. Start Claude Code in the repo (accept the trust prompt so team settings apply)
 claude
@@ -57,7 +63,7 @@ Then try the loop on the sample app:
 ```
 
 Claude reads `claude-progress.txt`, picks F-001 from `feature_list.json`, writes a failing test,
-implements it, verifies it from the CLI, runs `make check` (the Stop hook won't let it finish
+implements it, verifies it from the CLI, runs `.\make.ps1 check` (the Stop hook won't let it finish
 otherwise), flips `passes`, logs progress and commits.
 
 For GitHub: run `/install-github-app` inside Claude Code (or see

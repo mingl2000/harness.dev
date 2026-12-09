@@ -15,6 +15,19 @@ import sys
 from pathlib import Path
 
 
+def find_ruff() -> str | None:
+    """ruff on PATH, else the binary shipped with the ruff package for this interpreter."""
+    found = shutil.which("ruff")
+    if found:
+        return found
+    try:
+        from ruff.__main__ import find_ruff_bin  # type: ignore[import-not-found]
+
+        return str(find_ruff_bin())
+    except (ImportError, FileNotFoundError):
+        return None
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -23,7 +36,7 @@ def main() -> int:
     file_path = payload.get("tool_input", {}).get("file_path", "")
     if not file_path.endswith(".py") or not Path(file_path).exists():
         return 0
-    ruff = shutil.which("ruff")
+    ruff = find_ruff()
     if ruff is None:
         return 0  # tooling not installed yet; don't block
 
@@ -33,6 +46,8 @@ def main() -> int:
         [ruff, "check", "--output-format=concise", file_path],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if result.returncode != 0:

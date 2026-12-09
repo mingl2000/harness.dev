@@ -25,7 +25,7 @@ project has knowledge or rules Claude can't see in the code [1]. So the harness 
 
 - **Tell Claude what it can't see**: a short `CLAUDE.md`, path-scoped rules, and skills for
   team procedures. These are guidance; Claude may decide one doesn't apply.
-- **Give Claude a check to run**: `make check` (ruff, mypy, pytest). Claude runs it as it works,
+- **Give Claude a check to run**: `.\make.ps1 check` (ruff, mypy, pytest). Claude runs it as it works,
   a Stop hook enforces it before Claude finishes, and CI runs it again on every PR.
 - **Enforce the few rules with no exceptions**: deny rules (never read `.env`) and hooks
   (never edit protected paths, always format). Keep this set small [1].
@@ -34,16 +34,22 @@ A human still approves every merge.
 
 ## 2. First-time setup
 
-**Prerequisites:** Python 3.10+, git, [Claude Code](https://code.claude.com/docs) (`claude`),
+**Prerequisites:** Windows with PowerShell (7+ recommended), Python 3.10+ on PATH as `python`, git
+(Git for Windows; Git Bash is optional, since hooks run without a shell), [Claude Code](https://code.claude.com/docs) (`claude`),
 and optionally the GitHub CLI (`gh`).
 
-```bash
-git clone <this-template> my-project && cd my-project
-rm -rf .git && git init && git add -A && git commit -m "Start from Claude dev harness"
-make install          # or: make install-ai  (adds the anthropic SDK for harness/review.py)
-make check
-claude                # accept the folder trust prompt so the committed allow rules apply
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   # once per machine, if scripts are blocked
+git clone <this-template> my-project; cd my-project
+Remove-Item -Recurse -Force .git; git init; git add -A; git commit -m "Start from Claude dev harness"
+.\make.ps1 install     # or: .\make.ps1 install-ai  (adds the anthropic SDK for harness/review.py)
+.\make.ps1 check
+claude                 # accept the folder trust prompt so the committed allow rules apply
 ```
+
+Using a virtual environment? Activate it first (`.venv\Scripts\Activate.ps1`) so `python` and
+`taskapp` resolve to it in your shell, in Claude Code, and in the hooks. To point the scripts at a
+specific interpreter without activating, set `$env:PY = '.venv\Scripts\python.exe'`.
 
 Inside Claude Code, confirm the setup:
 
@@ -55,7 +61,7 @@ Inside Claude Code, confirm the setup:
 Personal preferences go in `CLAUDE.local.md` and `.claude/settings.local.json`; both are
 gitignored [1].
 
-**API credentials for scripts** (`make review`, `harness/review.py`): run `ant auth login` once
+**API credentials for scripts** (`.\make.ps1 review`, `harness/review.py`): run `ant auth login` once
 on your machine, or set `ANTHROPIC_API_KEY`. Claude Code itself uses its own login.
 
 ## 3. Daily workflow
@@ -69,7 +75,7 @@ failing test that reproduces it, then fix it
 ```
 
 Claude edits, the PostToolUse hook formats each file, and when Claude tries to finish the Stop
-hook runs `make check`; if anything fails Claude gets the output and keeps going. Ask for
+hook runs the same checks as `.\make.ps1 check`; if anything fails Claude gets the output and keeps going. Ask for
 evidence (the commands it ran and their output), not just "tests pass" [1].
 
 ### Bigger or fuzzy feature: spec, fresh session, build, review
@@ -91,7 +97,7 @@ Use `/clear` between unrelated tasks; it is free and keeps answers focused [1].
 ### Parallel work
 Run separate tasks in separate git worktrees so edits don't collide: `claude -w feature-auth` [1].
 `.worktreeinclude` lists gitignored files (like `.env`) to copy into each worktree, and
-`./init.sh` makes a fresh worktree runnable.
+`.\init.ps1` makes a fresh worktree runnable.
 
 ## 4. CI and pull requests
 
@@ -99,7 +105,7 @@ Three workflows, all in `.github/workflows/`:
 
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | push to main, every PR | `make check` on Python 3.10 and 3.13, plus hook self-tests. Make this a required check. |
+| `ci.yml` | push to main, every PR | `.\make.ps1 check` on `windows-latest`, Python 3.10 and 3.13, plus hook self-tests. Make this a required check. |
 | `claude-code-review.yml` | PR opened/updated | Runs Anthropic's official `code-review` plugin through `anthropics/claude-code-action@v1` and posts inline comments [3]. |
 | `claude.yml` | `@claude` in an issue or PR comment | Interactive mode: answer questions, implement an issue, fix a review comment [3]. |
 | `sdk-review.yml` | manual (optional) | Same idea using `harness/review.py` and the Claude API directly, for when you can't install the GitHub App. |
@@ -129,26 +135,26 @@ Anthropic's "Effective harnesses for long-running agents" [5]:
 | --- | --- |
 | `feature_list.json` | Ordered list of small features, each with verification `steps` and `"passes": false`. Sessions may only flip `passes`. |
 | `claude-progress.txt` | Append-only log: what each session did, how it verified it, notes for the next one. |
-| `init.sh` | Brings any checkout to a runnable state and runs a smoke test. |
+| `init.ps1` | Brings any checkout to a runnable state and runs a smoke test. |
 | git history | Each session ends with a descriptive commit, so bad work can be reverted. |
 
 Flow:
 1. `/spec` to write `SPEC.md`.
 2. `/plan-features` (the "initializer" session) turns the spec into `feature_list.json`, checks
-   `init.sh`, logs and commits. It is user-invoked only (`disable-model-invocation: true`).
+   `init.ps1`, logs and commits. It is user-invoked only (`disable-model-invocation: true`).
 3. `/next-feature`, once per fresh session (the "coding agent"): read progress and git log,
-   pick the top unfinished feature, run `init.sh`, test-first implementation, verify like a
-   user would, `make check`, flip `passes`, log, commit. One feature per session [5].
+   pick the top unfinished feature, run `init.ps1`, test-first implementation, verify like a
+   user would, `.\make.ps1 check`, flip `passes`, log, commit. One feature per session [5].
 
 The sample `feature_list.json` has three features for the sample app so you can try it now.
 
 ### Running Claude unattended
-`scripts/run_unattended.sh [max_sessions]` loops `claude -p "/next-feature"` in fresh sessions
+`.\scriptsun_unattended.ps1 [-MaxSessions 5]` loops `claude -p "/next-feature"` in fresh sessions
 on the current branch (it refuses to run on `main`). Before you start any unattended run, answer
 the five questions from the best-practices guide [1]:
 
 1. **What does done look like?** All features in `feature_list.json` pass.
-2. **Can it check its own work?** `make check`, the Stop hook, and each feature's `steps`.
+2. **Can it check its own work?** `.\make.ps1 check`, the Stop hook, and each feature's `steps`.
 3. **What can it touch?** `--permission-mode dontAsk` with an explicit `--allowedTools` list
    (no push), on a branch or worktree.
 4. **What stops it?** `--max-turns` per session and `max_sessions` for the loop. Add
@@ -205,7 +211,7 @@ Hooks are deterministic: Claude Code runs them every time, whatever the model de
 
 | Hook | Event | Behaviour |
 | --- | --- | --- |
-| `session_context.sh` | SessionStart | Prints branch, uncommitted files and recent commits into context. |
+| `session_context.ps1` | SessionStart | Prints branch, uncommitted files and recent commits into context. |
 | `protect_paths.py` | PreToolUse (Edit/Write) | Exit 2 blocks edits to `migrations/*`, `src/*/_generated/*`, `*.lock`. |
 | `format_on_edit.py` | PostToolUse (Edit/Write) | `ruff format` + `ruff check --fix`; reports unfixable lint back to Claude. |
 | `quality_gate.py` | Stop | If the tree has changes, runs ruff, mypy and pytest; exit 2 sends failures back so Claude keeps working. Claude Code caps consecutive blocks so it can't loop forever [1]. `HARNESS_STOP_GATE=0` disables it. |
@@ -225,7 +231,7 @@ isolation, turn on the sandbox with `/sandbox` [1].
 ### `harness/`
 - `models.py`: the only place harness scripts read model IDs and review effort from.
 - `review.py`: reviews a git diff with the Claude API (streaming, `output_config.effort`, and
-  server-side refusal fallback on Opus/Sonnet). `make review` runs it on your branch; exit code 1
+  server-side refusal fallback on Opus/Sonnet). `.\make.ps1 review` runs it on your branch; exit code 1
   means blocking issues.
 
 ## 7. Models, effort and cost
@@ -263,8 +269,9 @@ isolation, turn on the sandbox with `/sandbox` [1].
 | Symptom | Fix |
 | --- | --- |
 | Allow rules ignored, many permission prompts | Accept the folder trust prompt; project `allow` rules wait for it [1]. |
-| Hooks don't run | `/hooks` to inspect; make sure `python3` is on PATH and the scripts are executable. |
-| Stop hook keeps blocking on something unrelated | Fix the failing check, or `HARNESS_STOP_GATE=0 claude` for an exploratory session. |
+| Hooks don't run | `/hooks` to inspect; make sure `python` runs real Python (not the Microsoft Store stub: turn off its *App execution alias*) and `powershell.exe` is on PATH. |
+| `make.ps1` / `init.ps1` "cannot be loaded" | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or run `powershell -ExecutionPolicy Bypass -File .\make.ps1 check`. |
+| Stop hook keeps blocking on something unrelated | Fix the failing check, or `$env:HARNESS_STOP_GATE = '0'; claude` for an exploratory session. |
 | `@claude` doesn't respond | GitHub App installed? Secret set? Commenter has write access? Mention is exactly `@claude` [3]. |
 | CI doesn't run on Claude's commits | Don't pass `github_token: ${{ secrets.GITHUB_TOKEN }}` to the action [3]. |
 | Claude keeps ignoring a CLAUDE.md line | The file is too long, or the rule needs a hook [1]. |

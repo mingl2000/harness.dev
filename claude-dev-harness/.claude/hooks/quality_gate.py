@@ -16,15 +16,20 @@ import sys
 
 # The same commands CLAUDE.md lists, so Claude and the gate agree on "done".
 CHECKS = [
-    ["ruff", "check", "."],
-    ["mypy"],
+    [sys.executable, "-m", "ruff", "check", "."],
+    [sys.executable, "-m", "mypy"],
     [sys.executable, "-m", "pytest", "-x", "-q", "--no-header"],
 ]
 
 
 def changed_files() -> bool:
     result = subprocess.run(
-        ["git", "status", "--porcelain"], capture_output=True, text=True, check=False
+        ["git", "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     # Outside a git repo, assume something changed.
     return result.returncode != 0 or bool(result.stdout.strip())
@@ -40,9 +45,17 @@ def main() -> int:
 
     for cmd in CHECKS:
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300, check=False)
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=300,
+                check=False,
+            )
         except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-            print(f"quality gate skipped {cmd[0]}: {exc}", file=sys.stderr)
+            print(f"quality gate skipped {' '.join(cmd)}: {exc}", file=sys.stderr)
             continue
         if result.returncode != 0:
             tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-40:])
