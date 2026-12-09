@@ -18,7 +18,8 @@ clean, mergeable state. Follow this routine:
 
 **Hand off**
 7. Set only that feature's `"passes"` to `true`. Never delete features or edit their
-   description or steps.
+   description or steps. If a feature looks wrong, say so in copilot-progress.txt; a person fixes the
+   spec and reruns `/plan-features`.
 8. Append to `copilot-progress.txt`: date, feature id, what you changed, how you verified it,
    anything the next session should know.
 9. Commit with a message naming the feature id.

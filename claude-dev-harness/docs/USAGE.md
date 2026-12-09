@@ -76,7 +76,7 @@ session (`/clear`) so Claude works from what was written down, not from a long c
 | 1. Requirements | `/spec` | `SPEC.md` (or `specs/<area>.md`) |
 | 2. Technology choices | plan mode + `/write-adr` | `docs/adr/0002-...` onward |
 | 3. Architecture preferences | CLAUDE.md, `.claude/rules/`, hooks and checks | conventions, each where it is enforced |
-| 4. Plan | `/plan-features` | `feature_list.json`, updated `init.ps1` |
+| 4. Plan | `/plan-features <spec>`, per spec and after each spec change | `feature_list.json`, updated `init.ps1` |
 | 5. Build | `/next-feature` | one verified, committed feature per session [5] |
 
 Requirements come before technology, because the choice of stack depends on them: scale, where
@@ -104,6 +104,10 @@ Claude interviews you in small batches until it can write the spec without guess
 writes `SPEC.md`: Goal, Non-goals, Behaviour (numbered requirements), Edge cases, Acceptance
 checks, Open questions.
 
+- **`/spec` is optional.** It helps when you start from a rough idea. If the requirements
+  already exist (a document, an issue, notes), write `SPEC.md` directly with the same sections,
+  or paste them and ask *"turn this into SPEC.md using the /spec sections and list what's
+  missing under Open questions"*. Later steps only read the file.
 - **Constraints.** Answer the non-functional questions during the interview, or add a
   *Constraints* section to `.claude/skills/spec/SKILL.md`: scale, latency, security and
   compliance, hosting, budget, team skills, deadline. These drive most technology choices.
@@ -174,11 +178,14 @@ paths:
 
 ### Step 4: plan with `/plan-features`
 
-In a fresh session, `/plan-features` turns the spec into an ordered `feature_list.json`, updates
-`init.ps1` for the new stack, logs to `claude-progress.txt` and commits [5]. Make **F-001 a
-walking skeleton**: the smallest end-to-end slice (app starts, one endpoint or screen, database
-connected, CI green), so every later feature builds on a baseline that already runs. Review the
-list before building: after this, sessions may only flip `passes`.
+In a fresh session, run `/plan-features` for one spec (`/plan-features specs/billing.md`; the default is
+`SPEC.md`). The first run turns it into an ordered `feature_list.json`, updates `init.ps1` for
+the new stack, logs to `claude-progress.txt` and commits [5]. Make **F-001 a walking skeleton**: the
+smallest end-to-end slice (app starts, one endpoint or screen, database connected, CI green), so
+every later feature builds on a baseline that already runs. Review the list before building.
+
+With several specs, run it once per spec. Each feature records the spec it came from
+(`"spec": "specs/billing.md"`), so a run only touches that spec's features.
 
 ### Step 5: build
 
@@ -186,6 +193,20 @@ Run `/next-feature` once per session, or `.\scripts\run_unattended.ps1` on a bra
 [Long-running and unattended work](#6-long-running-and-unattended-work)). Before each PR, have
 the `reviewer` subagent check the diff against the spec. If an architecture question comes up
 mid-build, stop and write an ADR rather than letting a feature decide it.
+
+### Changing the spec later
+
+- **Edit the spec file directly**, or ask *"update SPEC.md: receipts are optional; add an edge
+  case for duplicate expenses"*. Don't rerun `/spec` on an existing spec: the skill writes the
+  file from scratch and can replace what is there. Use `/spec` again only for a new area
+  (`specs/<area>.md`).
+- **Then rerun `/plan-features <spec>`.** For that spec only, it appends features for new
+  requirements and updates unbuilt features in place. If a feature that is already built
+  (`"passes": true`) changed, it appends a "Change F-00N" feature instead of editing it, so
+  `passes` never covers behaviour nobody verified. It never deletes: features no longer in the
+  spec are listed for you to decide.
+- **Build sessions still only flip `passes`.** If Claude finds a feature is wrong while
+  building, it notes it in the progress log; you fix the spec and rerun `/plan-features`.
 
 ### What you end up with
 
@@ -275,8 +296,9 @@ Anthropic's "Effective harnesses for long-running agents" [5]:
 
 Flow:
 1. `/spec` to write `SPEC.md`.
-2. `/plan-features` (the "initializer" session) turns the spec into `feature_list.json`, checks
-   `init.ps1`, logs and commits. It is user-invoked only (`disable-model-invocation: true`).
+2. `/plan-features [spec]` (the "initializer" session) turns a spec into features in
+   `feature_list.json`, checks `init.ps1`, logs and commits. Rerun it for each spec and after a
+   spec changes; it only touches that spec's features. It is user-invoked only (`disable-model-invocation: true`).
 3. `/next-feature`, once per fresh session (the "coding agent"): read progress and git log,
    pick the top unfinished feature, run `init.ps1`, test-first implementation, verify like a
    user would, `.\make.ps1 check`, flip `passes`, log, commit. One feature per session [5].
@@ -284,8 +306,7 @@ Flow:
 The sample `feature_list.json` has three features for the sample app so you can try it now.
 
 ### Running Claude unattended
-`.\scripts
-un_unattended.ps1 [-MaxSessions 5]` loops `claude -p "/next-feature"` in fresh sessions
+`.\scripts\run_unattended.ps1 [-MaxSessions 5]` loops `claude -p "/next-feature"` in fresh sessions
 on the current branch (it refuses to run on `main`). Before you start any unattended run, answer
 the five questions from the best-practices guide [1]:
 
@@ -328,7 +349,7 @@ the slash command [1].
 | Skill | Purpose |
 | --- | --- |
 | `/spec` | Interview you, write SPEC.md. |
-| `/plan-features` | Spec → `feature_list.json` (initializer session). |
+| `/plan-features` | One spec → `feature_list.json`: creates the list, or adds and updates that spec's features. |
 | `/next-feature` | One feature per session, verified and committed. |
 | `/release` | Version bump, changelog, tag, push tag. |
 | `/write-adr` | Record a decision in `docs/adr/`. |

@@ -15,7 +15,8 @@
 # Workflow
 - Non-trivial work: plan first, then build. Specs live in SPEC.md or specs/; ADRs in docs/adr/.
 - Multi-session work uses feature_list.json + claude-progress.txt (see /next-feature). Only flip
-  `passes`; never delete features or edit their steps.
+  `passes`; never delete features or edit their steps. Only /plan-features, run by a person,
+  changes features.
 - Before opening a PR, have the `reviewer` subagent check the diff against the spec.
 
 # Gotchas

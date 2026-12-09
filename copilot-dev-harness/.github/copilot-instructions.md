@@ -16,7 +16,8 @@
 - Non-trivial work: plan first (Plan agent or `/plan`), then build. Specs go in SPEC.md or
   specs/; architecture decisions in docs/adr/.
 - Multi-session work uses feature_list.json + copilot-progress.txt (see the next-feature skill).
-  Only flip `passes`; never delete features or edit their steps.
+  Only flip `passes`; never delete features or edit their steps. Only the plan-features skill,
+  run by a person, changes features.
 - Before opening a PR, have the `reviewer` agent check the diff against the spec.
 - Report evidence: the commands you ran and their output, not just "tests pass".
 
