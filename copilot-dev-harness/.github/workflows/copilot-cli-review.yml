@@ -1,5 +1,5 @@
 # Optional scripted review with the Copilot CLI and the repo's `reviewer` agent (Claude Opus).
-# The main review path is native Copilot code review (a ruleset; see docs/USAGE.md section 4).
+# The main review path is native Copilot code review (a ruleset; see docs/USAGE.md section 5).
 # Use this when you want the custom reviewer agent's spec-focused review on a PR: add the
 # `copilot-review` label, or run it manually with a PR number.
 #

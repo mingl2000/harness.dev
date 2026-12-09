@@ -66,6 +66,6 @@ test, implements it, verifies it from the CLI, runs `.\make.ps1 check` (the agen
 failures back), flips `passes`, logs progress and commits.
 
 On GitHub: add a ruleset that turns on **Automatically request Copilot code review**, and
-require the `CI` check. See [docs/USAGE.md#4-ci-and-pull-requests](docs/USAGE.md#4-ci-and-pull-requests).
+require the `CI` check. See [docs/USAGE.md#5-ci-and-pull-requests](docs/USAGE.md#5-ci-and-pull-requests).
 
 **Read [docs/USAGE.md](docs/USAGE.md)** for the full guide.

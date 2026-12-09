@@ -7,15 +7,16 @@ Copilot documentation. Numbers in square brackets point to the [Sources](#source
 **Contents**
 1. [The idea in one paragraph](#1-the-idea-in-one-paragraph)
 2. [First-time setup](#2-first-time-setup)
-3. [Daily workflow in VS Code](#3-daily-workflow-in-vs-code)
-4. [CI and pull requests](#4-ci-and-pull-requests)
-5. [Long-running and unattended work](#5-long-running-and-unattended-work)
-6. [The components, one by one](#6-the-components-one-by-one)
-7. [Models and cost](#7-models-and-cost)
-8. [Mapping from the Claude Code harness](#8-mapping-from-the-claude-code-harness)
-9. [Adapting the template](#9-adapting-the-template)
-10. [Troubleshooting](#10-troubleshooting)
-11. [Sources](#sources)
+3. [Starting a brand-new project](#3-starting-a-brand-new-project)
+4. [Daily workflow in VS Code](#4-daily-workflow-in-vs-code)
+5. [CI and pull requests](#5-ci-and-pull-requests)
+6. [Long-running and unattended work](#6-long-running-and-unattended-work)
+7. [The components, one by one](#7-the-components-one-by-one)
+8. [Models and cost](#8-models-and-cost)
+9. [Mapping from the Claude Code harness](#9-mapping-from-the-claude-code-harness)
+10. [Adapting the template](#10-adapting-the-template)
+11. [Troubleshooting](#11-troubleshooting)
+12. [Sources](#sources)
 
 ---
 
@@ -102,7 +103,160 @@ model decide which actions need your review [7].
 `~/.copilot/agents/`, `~/.copilot/skills/` [6][19], and `.github/copilot/settings.local.json`
 for CLI repo overrides (gitignored).
 
-## 3. Daily workflow in VS Code
+## 3. Starting a brand-new project
+
+Use this when the template is the starting point for a new product rather than an existing
+codebase. Each phase writes a file that the next phase reads, and each phase starts in a new
+chat (VS Code) or after `/clear` (CLI), so Copilot works from what was written down, not from a
+long conversation [12]:
+
+| Phase | Tool | Output |
+| --- | --- | --- |
+| 1. Requirements | `/spec` skill | `SPEC.md` (or `specs/<area>.md`) |
+| 2. Technology choices | `planner` agent or `/plan`, then `/write-adr` | `docs/adr/0002-...` onward |
+| 3. Architecture preferences | instructions, path-specific instructions, hooks and checks | conventions, each where it is enforced |
+| 4. Plan | `/plan-features` | `feature_list.json`, updated `init.ps1` |
+| 5. Build | `/next-feature` | one verified, committed feature per session [20] |
+
+Requirements come before technology, because the choice of stack depends on them: scale, where
+it runs, budget, the team's skills.
+
+### Step 0: copy the template
+
+```powershell
+Copy-Item -Recurse copilot-dev-harness my-project; cd my-project
+Remove-Item -Recurse -Force .git, .venv, .mypy_cache, .pytest_cache, .ruff_cache, *.egg-info -ErrorAction SilentlyContinue
+git init; git add -A; git commit -m "Start from Copilot dev harness"
+code .   # trust the workspace so repo hooks load
+```
+
+Keep the sample app (`src/taskapp`) until your stack is chosen, so `.\make.ps1 check` and the
+agentStop hook keep working in the meantime.
+
+### Step 1: requirements with `/spec`
+
+```text
+/spec An expense tracker for a 5-person team: log expenses with receipts, monthly report per
+person, export CSV. Web UI, hosted on our Azure subscription.
+```
+
+Copilot interviews you in small batches until it can write the spec without guessing, then
+writes `SPEC.md`: Goal, Non-goals, Behaviour (numbered requirements), Edge cases, Acceptance
+checks, Open questions.
+
+- **`/spec` is optional.** It helps when you start from a rough idea. If the requirements
+  already exist (a document, an issue, notes), write `SPEC.md` directly with the same sections,
+  or paste them and ask *"turn this into SPEC.md using the spec skill's sections and list what's
+  missing under Open questions"*. Later steps only read the file.
+- **Constraints.** Answer the non-functional questions during the interview, or add a
+  *Constraints* section to `.github/skills/spec/SKILL.md`: scale, latency, security and
+  compliance, hosting, budget, team skills, deadline. These drive most technology choices.
+- **Acceptance checks** must be commands or observable results, not "works well". They become
+  the `steps` in `feature_list.json` later.
+- **Larger products:** one file per area, `specs/<area>.md`.
+
+### Step 2: technology choices, one ADR per decision
+
+Decide in roughly this order: language and runtime, framework, data store, hosting and
+deployment, auth, then anything else that is expensive to reverse. Let Copilot research and
+propose before it writes anything: use the `planner` agent in VS Code, or `/plan` in the CLI [12]:
+
+```text
+Read SPEC.md, especially Constraints. Compare three options for the web backend (for example
+FastAPI, Django, ASP.NET Core) against those constraints in a table. Recommend one, then use
+the write-adr skill with Status: proposed.
+```
+
+`/write-adr` follows `docs/adr/0000-template.md`: Context, Decision, Consequences, Alternatives
+considered. Review each ADR yourself and set it to `accepted`. The ADRs record why the stack is
+what it is, for people and for later Copilot sessions.
+
+**Then make the template match the stack.** These places must agree, or the agentStop hook, CI
+and the cloud agent will check the wrong things. Ask Copilot to change them in one task, and to
+delete `src/taskapp` and its tests at the same time (keep `tests/test_hooks.py`):
+
+| What | Where |
+| --- | --- |
+| Commands (install, lint, test, typecheck) | `make.ps1`, Commands in `.github/copilot-instructions.md` |
+| What "done" means | `CHECKS` in `.github/hooks/scripts/quality_gate.py` |
+| Formatting after each edit | `.github/hooks/scripts/format_on_edit.py` (e.g. `prettier --write`, `dotnet format`) |
+| Setup and smoke check | `init.ps1`, plus `pyproject.toml`, `package.json` or `.csproj` |
+| CI and cloud agent environment | `.github/workflows/ci.yml`, `.github/workflows/copilot-setup-steps.yml` [16] |
+| Commands that run without asking | VS Code *User* setting `chat.tools.terminal.autoApprove` [7]; `--allow-tool` in `scripts/run_unattended.ps1` [13] |
+
+### Step 3: architecture preferences, each where it is enforced
+
+Put each preference at the lightest level that still works. More instructions cost context and
+can conflict, and instructions steer the model without guaranteeing compliance [2]:
+
+| How strict | Where | Example |
+| --- | --- | --- |
+| Why we decided it | `docs/adr/NNNN-*.md` | Layered architecture: the domain has no framework imports, because... |
+| Applies to every task | `.github/copilot-instructions.md`, one line pointing at the ADR [9] | `- Layers: api -> services -> domain <- repositories. Domain imports nothing from api/ or db/ (ADR 0004).` |
+| Applies to some files | `.github/instructions/<topic>.instructions.md` with `applyTo` [9] | API conventions for `src/api/**`, migration rules for `migrations/**` |
+| No exceptions | a hook, or a test or lint rule in `.\make.ps1 check` [5][11] | `PROTECTED` in `protect_paths.py`; an import-layering test |
+
+A path-specific instructions file, in the same form as `tests.instructions.md`:
+
+```markdown
+---
+applyTo: "src/api/**/*.py"
+---
+- Endpoints validate input, call one service function, and map errors to HTTP. No DB access here.
+- Every endpoint has request/response models; never return ORM objects.
+- Raise domain exceptions; src/api/errors.py maps them to HTTP responses (ADR 0005).
+```
+
+- **Enforce what matters with a check, not a sentence.** If a rule must never break, make the
+  quality gate fail when it does: the agentStop hook sends the failure back and Copilot keeps
+  working [11].
+- **Add an instruction only after correcting Copilot about the same thing twice** (see
+  [Adapting the template](#10-adapting-the-template)).
+- **Whole-system overview** goes in `docs/architecture.md`; give the repository instructions a
+  one-line pointer to it so Copilot reads it when it needs to, instead of loading it every session.
+- **Recurring roles** (for example a "DB schema reviewer") become custom agents in
+  `.github/agents/` with restricted tools [2][10].
+
+### Step 4: plan with `/plan-features`
+
+In a new chat, `/plan-features` turns the spec into an ordered `feature_list.json`, updates
+`init.ps1` for the new stack, logs to `copilot-progress.txt` and commits [20]. Make **F-001 a
+walking skeleton**: the smallest end-to-end slice (app starts, one endpoint or screen, database
+connected, CI green), so every later feature builds on a baseline that already runs. Review the
+list before building: after this, sessions may only flip `passes`.
+
+### Step 5: build
+
+Run `/next-feature` once per session, or `.\scripts\run_unattended.ps1` on a branch (see
+[Long-running and unattended work](#6-long-running-and-unattended-work)). Before each PR, use
+the `reviewer` agent to check the diff against the spec. If an architecture question comes up
+mid-build, stop and write an ADR rather than letting a feature decide it.
+
+### Changing the spec later
+
+- **Edit the spec file directly**, or ask *"update SPEC.md: receipts are optional; add an edge
+  case for duplicate expenses"*. Don't rerun `/spec` on an existing spec: the skill writes the
+  file from scratch and can replace what is there. Use `/spec` again only for a new area
+  (`specs/<area>.md`).
+- **`feature_list.json` doesn't follow the spec on its own.** It is a snapshot taken by
+  `/plan-features`, and build sessions may only flip `passes`. When the spec changes, you (not a
+  build session) append new features or fix unbuilt ones, or ask *"add features for the new
+  SPEC.md requirements to feature_list.json; don't change existing entries"*. Don't rerun
+  `/plan-features`: it rewrites the whole list.
+
+### What you end up with
+
+```text
+SPEC.md                              what and why: requirements, constraints, acceptance checks
+docs/adr/0002..NNNN                  how and why: stack and architecture decisions
+docs/architecture.md                 optional overview, read on demand
+.github/copilot-instructions.md      short: commands, plus one-line pointers to key ADRs
+.github/instructions/*.md            conventions for specific folders (applyTo)
+.github/hooks, make.ps1              the rules that cannot be broken
+feature_list.json                    the plan; each feature with its verification steps
+```
+
+## 4. Daily workflow in VS Code
 
 ### Small, clear change
 Use a Copilot session with the built-in **Agent**, and be specific: name the file, the symptom
@@ -145,7 +299,7 @@ Iterate by mentioning `@copilot` in PR review comments; batch them with *Start a
 Run separate tasks in separate git worktrees so edits don't collide, and run `.\init.ps1` in each
 new worktree. In the CLI, `/fleet` runs parallel subagents for one task [12].
 
-## 4. CI and pull requests
+## 5. CI and pull requests
 
 | Piece | Trigger | What it does |
 | --- | --- | --- |
@@ -177,7 +331,7 @@ when present. Non-interactive runs deny anything not pre-approved, so the script
 `--allow-tool` rules [14][19]. GitHub also points to GitHub Agentic Workflows for automated
 use with extra guardrails [14].
 
-## 5. Long-running and unattended work
+## 6. Long-running and unattended work
 
 ### The multi-session harness
 For work bigger than one session (a whole spec, a migration), the template uses the pattern from
@@ -228,7 +382,7 @@ prompt, then let it run longer. The CLI also has an interactive **autopilot** mo
 `.\make.ps1 review` runs `scripts/copilot_review.ps1`: the `reviewer` agent on Claude Opus 5.5, read and
 read-only git only, writes denied, output in `review.md`. The CI workflow uses the same script.
 
-## 6. The components, one by one
+## 7. The components, one by one
 
 ### Repository instructions (`.github/copilot-instructions.md`)
 Applied to every request in the repository's context, by VS Code, the CLI, cloud agent and code
@@ -326,11 +480,11 @@ GitHub.com instead [8]. Start empty; add a server only for a tool Copilot can't 
 
 ### `scripts/` and `.github/copilot/settings.json`
 - `models.ps1`: model IDs for scripts and workflows (override with env vars).
-- `copilot_review.ps1`, `run_unattended.ps1`: see sections 4 and 5.
+- `copilot_review.ps1`, `run_unattended.ps1`: see sections 5 and 6.
 - `.github/copilot/settings.json`: repo defaults for the CLI; ours sets `"model": "claude-sonnet-5.5"`
   (written by `copilot config --repo model claude-sonnet-5.5`) [19].
 
-## 7. Models and cost
+## 8. Models and cost
 
 Copilot lists Claude Sonnet 5.5, Opus 5.5 and Haiku 5.5 as generally available [18]. The CLI's
 runtime IDs are `claude-sonnet-5.5`, `claude-opus-5.5` and `claude-haiku-5.5` (`copilot help
@@ -350,7 +504,7 @@ config` lists them) [19].
 - Copilot code review doesn't take a model choice; you set review effort instead [15].
 - Use `/clear` or a new chat between unrelated tasks to keep context focused [12].
 
-## 8. Mapping from the Claude Code harness
+## 9. Mapping from the Claude Code harness
 
 | Claude Code harness | Copilot harness (this template) |
 | --- | --- |
@@ -370,7 +524,7 @@ config` lists them) [19].
 The Copilot CLI also reads `.claude/skills`, `.claude/agents`, `CLAUDE.md` and Claude-style hook
 names [19], so a repository can carry both setups; keep one source of truth per concept.
 
-## 9. Adapting the template
+## 10. Adapting the template
 
 1. **Replace the sample app.** Delete `src/taskapp` and its tests, add your code, update `pyproject.toml`.
 2. **Other languages.** Keep the structure; change the commands in the places that must agree:
@@ -384,7 +538,7 @@ names [19], so a repository can carry both setups; keep one source of truth per 
 6. **Share across repos.** Bundle skills, agents, hooks and MCP servers as an agent plugin [1],
    or put org-wide agents in the organization's `.github` repository [8].
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Symptom | Fix |
 | --- | --- |
