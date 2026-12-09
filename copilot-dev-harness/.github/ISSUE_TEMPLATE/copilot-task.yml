@@ -20,7 +20,7 @@ body:
       placeholder: |
         - [ ] `taskapp list --sort created` lists oldest first
         - [ ] New test in tests/test_cli.py covers mixed priorities
-        - [ ] `make check` passes
+        - [ ] `.\make.ps1 check` passes
     validations:
       required: true
   - type: textarea

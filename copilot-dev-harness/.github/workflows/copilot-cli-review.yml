@@ -49,7 +49,7 @@ jobs:
         run: |
           if [ -n "$PAT" ]; then export COPILOT_GITHUB_TOKEN="$PAT"; fi
           base="origin/$(gh pr view "$PR" --json baseRefName -q .baseRefName)"
-          scripts/copilot_review.sh "$base"
+          pwsh -NoProfile -File scripts/copilot_review.ps1 "$base"
       - name: Post the review as a PR comment
         run: |
           { echo "### Copilot CLI review (reviewer agent)"; echo; cat review.md; } > comment.md

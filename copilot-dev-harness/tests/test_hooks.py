@@ -48,9 +48,11 @@ def test_hook_config_is_valid() -> None:
     assert set(config["hooks"]) == {"sessionStart", "preToolUse", "postToolUse", "agentStop"}
     for entries in config["hooks"].values():
         for entry in entries:
-            script = entry["bash"].split()[-1]
-            assert (ROOT / script).exists(), script
-            assert "powershell" in entry
+            # bash runs on Linux/macOS and in Copilot cloud agent; powershell runs on Windows.
+            for shell in ("bash", "powershell"):
+                script = entry[shell].split()[-1]
+                assert (ROOT / script).exists(), (shell, script)
+            assert entry["powershell"].split()[0] == "python", "python3 is a Store stub on Windows"
 
 
 @pytest.mark.parametrize(
@@ -60,7 +62,7 @@ def test_hook_config_is_valid() -> None:
         ("create", "src/taskapp/_generated/client.py", True),
         ("str_replace_editor", "uv.lock", True),
         ("edit", "src/taskapp/store.py", False),
-        ("edit", "/tmp/elsewhere/migrations/x.sql", False),
+        ("edit", str(Path(ROOT.anchor) / "outside-repo" / "migrations" / "x.sql"), False),
         ("view", "migrations/0001_init.sql", False),  # reading is fine
     ],
 )

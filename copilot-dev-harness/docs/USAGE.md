@@ -28,7 +28,7 @@ conflict [2]. So the harness has three layers:
 - **Tell Copilot what it can't see.** Short repository instructions, path-scoped instructions,
   skills for team procedures, and custom agents for recurring roles [1][2]. These are guidance:
   instructions steer the model but don't guarantee compliance [2].
-- **Give Copilot a check to run.** `make check` (ruff, mypy, pytest). Copilot runs it as it works,
+- **Give Copilot a check to run.** `.\make.ps1 check` (ruff, mypy, pytest). Copilot runs it as it works,
   an agentStop hook enforces it before Copilot finishes, and CI runs it again on every PR.
 - **Enforce the few rules with no exceptions.** Hooks run at fixed lifecycle events, whatever the
   model decides [1][5]. Ours deny edits to protected paths and any access to `.env`, and format
@@ -45,17 +45,24 @@ template targets the Copilot harness only.
 
 ## 2. First-time setup
 
-**Prerequisites:** Python 3.10+, git, VS Code with GitHub Copilot, a Copilot plan that includes
+**Prerequisites:** Windows with PowerShell (7+ recommended; 5.1 works), Python 3.10+ on PATH
+as `python`, git, VS Code with GitHub Copilot, a Copilot plan that includes
 Claude models [18], and optionally the Copilot CLI (`npm install -g @github/copilot`, then
 `copilot login`) [12].
 
-```bash
-git clone <this-template> my-project && cd my-project
-rm -rf .git && git init && git add -A && git commit -m "Start from Copilot dev harness"
-make install
-make check
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned   # once per machine, if scripts are blocked
+git clone <this-template> my-project; cd my-project
+Remove-Item -Recurse -Force .git; git init; git add -A; git commit -m "Start from Copilot dev harness"
+.\make.ps1 install
+.\make.ps1 check
 code .
 ```
+
+Using a virtual environment? Activate it first (`.venv\Scripts\Activate.ps1`, or select it as
+the interpreter in VS Code) so `python` and `taskapp` resolve to it in your terminal, in Copilot's
+terminal and in the hooks. To point the scripts at an interpreter without activating, set
+`$env:PY = '.venv\Scripts\python.exe'`.
 
 **Trust the workspace** when VS Code asks. Repository hooks need a trusted folder [5], and the
 CLI loads workspace MCP servers and repo hooks only once you trust the folder [19].
@@ -81,10 +88,9 @@ to ask for them:
 ```jsonc
 // settings.json (User)
 "chat.tools.terminal.autoApprove": {
-  "make check": true,
-  "make test": true,
-  "make lint": true,
-  "/^python3 -m pytest\\b/": true,
+  "/^\\.[\\\\/]make\\.ps1 (check|test|lint|typecheck)$/": true,
+  "/^\\.[\\\\/]init\\.ps1$/": true,
+  "/^python -m pytest\\b/": true,
   "git push": false
 }
 ```
@@ -108,7 +114,7 @@ failing test that reproduces it, then fix it
 ```
 
 Copilot edits, the postToolUse hook formats each Python file, and when Copilot tries to finish,
-the agentStop hook runs `make check`; if anything fails, Copilot gets the output as its next
+the agentStop hook runs `.\make.ps1 check`; if anything fails, Copilot gets the output as its next
 prompt and keeps going. Review edits with **Keep** / **Undo** as they land [6]. Ask for evidence
 (the commands it ran and their output), not just "tests pass" [2].
 
@@ -136,17 +142,17 @@ criteria, and where to look [17]. `.github/ISSUE_TEMPLATE/copilot-task.yml` is t
 Iterate by mentioning `@copilot` in PR review comments; batch them with *Start a review* [17].
 
 ### Parallel work
-Run separate tasks in separate git worktrees so edits don't collide, and run `./init.sh` in each
+Run separate tasks in separate git worktrees so edits don't collide, and run `.\init.ps1` in each
 new worktree. In the CLI, `/fleet` runs parallel subagents for one task [12].
 
 ## 4. CI and pull requests
 
 | Piece | Trigger | What it does |
 | --- | --- | --- |
-| `ci.yml` | push to main, every PR | `make check` on Python 3.10 and 3.13 (includes the hook self-tests). Make it a required check. |
+| `ci.yml` | push to main, every PR | `.\make.ps1 check` on `windows-latest`, Python 3.10 and 3.13 (includes the hook self-tests). Make it a required check. |
 | Copilot code review (ruleset) | PR opened / updated | Native Copilot review with inline comments, guided by `copilot-instructions.md` and `code-review.instructions.md` [9][15]. |
-| `copilot-setup-steps.yml` | used by Copilot cloud agent | Preinstalls dependencies (`./init.sh`) so the agent can build and test from step one [16]. |
-| `copilot-cli-review.yml` | `copilot-review` label, or manual | Optional: runs `scripts/copilot_review.sh` (the `reviewer` agent on Claude Opus 5.5) and posts the result as a PR comment [14]. |
+| `copilot-setup-steps.yml` | used by Copilot cloud agent | Preinstalls dependencies (`init.ps1` under `pwsh` on the Linux runner) so the agent can build and test from step one [16]. |
+| `copilot-cli-review.yml` | `copilot-review` label, or manual | Optional: runs `scripts/copilot_review.ps1` (the `reviewer` agent on Claude Opus 5.5) and posts the result as a PR comment [14]. |
 
 **Turn on Copilot code review** [15]: *Settings → Rules → Rulesets → New branch ruleset*, target
 the default branch, enable **Automatically request Copilot code review**, and optionally
@@ -181,45 +187,45 @@ Anthropic's "Effective harnesses for long-running agents" [20], which works the 
 | --- | --- |
 | `feature_list.json` | Ordered list of small features, each with verification `steps` and `"passes": false`. Sessions may only flip `passes`. |
 | `copilot-progress.txt` | Append-only log: what each session did, how it verified it, notes for the next one. |
-| `init.sh` | Brings any checkout to a runnable state and runs a smoke test. Also used by `copilot-setup-steps.yml`. |
+| `init.ps1` | Brings any checkout to a runnable state and runs a smoke test. Also used by `copilot-setup-steps.yml`. |
 | git history | Each session ends with a descriptive commit, so bad work can be reverted. |
 
 Flow:
 1. `/spec` to write `SPEC.md`.
 2. `/plan-features` (the "initializer" session) turns the spec into `feature_list.json`, checks
-   `init.sh`, logs and commits. It has `disable-model-invocation: true`, so it runs only when you
+   `init.ps1`, logs and commits. It has `disable-model-invocation: true`, so it runs only when you
    type it [3].
 3. `/next-feature`, once per fresh session: read progress and git log, pick the top unfinished
-   feature, run `init.sh`, test-first implementation, verify like a user, `make check`, flip
+   feature, run `init.ps1`, test-first implementation, verify like a user, `.\make.ps1 check`, flip
    `passes`, log, commit. One feature per session. The sessionStart hook already puts the branch,
    recent commits, the last progress entries and the open feature count into context.
 
 The sample `feature_list.json` has three features for the sample app so you can try it now.
 
 ### Running Copilot unattended (CLI)
-`scripts/run_unattended.sh [max_sessions]` (or `make loop`) runs `copilot -p` once per feature
+`.\scripts\run_unattended.ps1 [-MaxSessions 5]` (or `.\make.ps1 loop`) runs `copilot -p` once per feature
 in fresh sessions on the current branch, and refuses to run on `main`. Before any unattended run,
 answer five questions:
 
 1. **What does done look like?** All features in `feature_list.json` pass.
-2. **Can it check its own work?** `make check`, the agentStop hook (the script passes
+2. **Can it check its own work?** `.\make.ps1 check`, the agentStop hook (the script passes
    `--trust-folder` so repo hooks load for that one session [13][19]), and each feature's `steps`.
-3. **What can it touch?** An explicit `--allow-tool` list: file edits, `make`, `python3`,
-   `taskapp`, `git add/commit/log/diff/status`. `--deny-tool` blocks `git push`, `rm` and writes
+3. **What can it touch?** An explicit `--allow-tool` list: file edits, `init.ps1`, `make.ps1`, `python`,
+   `taskapp`, `git add/commit/log/diff/status`. `--deny-tool` blocks `git push`, `rm`/`Remove-Item`/`del` and writes
    to `.env`; deny rules win over every allow [13][19]. No `--allow-all`/`--yolo`: GitHub warns
    that automatic approval can allow destructive operations [12].
-4. **What stops it?** `--max-ai-credits` per session (a soft cap) [19] and `max_sessions` for the
+4. **What stops it?** `--max-ai-credits` per session (a soft cap) [19] and `-MaxSessions` for the
    loop. `--no-ask-user` keeps it from waiting for input [13].
 5. **Who signs off?** You: read `copilot-progress.txt`, `git log` and the transcripts in
    `.copilot-run/` (`--share`), check `.copilot-run/usage-*.json` for cost, then open a PR, which
    gets CI and Copilot code review, and a human approves the merge.
 
-Try one session first (`scripts/run_unattended.sh 1`), read the transcript, fix the skill or the
+Try one session first (`.\scripts\run_unattended.ps1 -MaxSessions 1`), read the transcript, fix the skill or the
 prompt, then let it run longer. The CLI also has an interactive **autopilot** mode
 (`--autopilot`, capped by `--max-autopilot-continues`) for long tasks you watch less closely [12][19].
 
 ### Scripted review
-`make review` runs `scripts/copilot_review.sh`: the `reviewer` agent on Claude Opus 5.5, read and
+`.\make.ps1 review` runs `scripts/copilot_review.ps1`: the `reviewer` agent on Claude Opus 5.5, read and
 read-only git only, writes denied, output in `review.md`. The CI workflow uses the same script.
 
 ## 6. The components, one by one
@@ -279,14 +285,16 @@ The same files work as cloud-agent custom agents on GitHub.com [10][17].
 Hooks run your scripts at lifecycle events; the script reads one JSON event on stdin and prints
 one JSON object on stdout [5][11][19]. The file format (`"version": 1`, camelCase events,
 `bash` + `powershell` commands, `timeoutSec`) is shared by VS Code's Copilot harness, the CLI and
-cloud agent [5][6][11]; cloud agent runs only the `bash` command [11].
+cloud agent [5][6][11]; cloud agent runs only the `bash` command [11]. On Windows the
+`powershell` command runs, so it calls `python` (`python3` is usually the Microsoft Store stub);
+the `bash` command keeps `python3` for Linux and cloud agent.
 
 | Script | Event | Behaviour |
 | --- | --- | --- |
 | `session_context.py` | sessionStart | Returns `additionalContext`: branch, uncommitted files, recent commits, last progress entries, open features. |
 | `protect_paths.py` | preToolUse | Returns `permissionDecision: "deny"` for edits to `migrations/*`, `src/*/_generated/*`, `*.lock`, and for any read, edit or shell command touching `.env` files (not `.env.example`). |
 | `format_on_edit.py` | postToolUse | `ruff format` + `ruff check --fix` on edited Python files; unfixable lint goes back as `additionalContext`. |
-| `quality_gate.py` | agentStop | If the tree has changes, runs ruff, mypy and pytest; on failure returns `decision: "block"` with the output as `reason`, which makes Copilot take another turn [11]. Gives up after 3 blocks in a row (`HARNESS_STOP_GATE_MAX`); Copilot itself stops after 8 [11]. `HARNESS_STOP_GATE=0` disables it. |
+| `quality_gate.py` | agentStop | If the tree has changes, runs ruff, mypy and pytest; on failure returns `decision: "block"` with the output as `reason`, which makes Copilot take another turn [11]. Gives up after 3 blocks in a row (`HARNESS_STOP_GATE_MAX`); Copilot itself stops after 8 [11]. `$env:HARNESS_STOP_GATE = '0'` disables it. |
 
 Design notes from the docs:
 - A preToolUse hook that crashes **denies** the call; one that times out lets it run [11][19].
@@ -317,8 +325,8 @@ doesn't read it [19].) Cloud agent and code review use the repository's MCP sett
 GitHub.com instead [8]. Start empty; add a server only for a tool Copilot can't reach from the shell.
 
 ### `scripts/` and `.github/copilot/settings.json`
-- `models.sh`: model IDs for scripts and workflows (override with env vars).
-- `copilot_review.sh`, `run_unattended.sh`: see sections 4 and 5.
+- `models.ps1`: model IDs for scripts and workflows (override with env vars).
+- `copilot_review.ps1`, `run_unattended.ps1`: see sections 4 and 5.
 - `.github/copilot/settings.json`: repo defaults for the CLI; ours sets `"model": "claude-sonnet-5.5"`
   (written by `copilot config --repo model claude-sonnet-5.5`) [19].
 
@@ -366,7 +374,7 @@ names [19], so a repository can carry both setups; keep one source of truth per 
 
 1. **Replace the sample app.** Delete `src/taskapp` and its tests, add your code, update `pyproject.toml`.
 2. **Other languages.** Keep the structure; change the commands in the places that must agree:
-   `Makefile`, `copilot-instructions.md` Commands, `quality_gate.py` CHECKS, `init.sh`, and
+   `make.ps1`, `copilot-instructions.md` Commands, `quality_gate.py` CHECKS, `init.ps1`, and
    `copilot-setup-steps.yml`. Add a branch in `format_on_edit.py` (prettier, gofmt, rustfmt).
 3. **Protected paths.** Edit `PROTECTED` in `protect_paths.py` and its test cases.
 4. **Instructions.** Rewrite them for your project. Add a line only after you've corrected
@@ -387,12 +395,14 @@ names [19], so a repository can carry both setups; keep one source of truth per 
 | `copilot -p` denies every tool | Non-interactive runs deny anything not pre-approved; add `--allow-tool` rules [14][19]. |
 | CLI in Actions fails to authenticate | Add `copilot-requests: write`; for personal repos set `COPILOT_GITHUB_TOKEN` [14]. |
 | Cloud agent can't build | Run `copilot-setup-steps.yml` from the Actions tab; it must be on the default branch [16]. |
-| agentStop keeps blocking on something unrelated | Fix the failing check, or set `HARNESS_STOP_GATE=0` for an exploratory session. |
+| `make.ps1` / `init.ps1` "cannot be loaded" | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or `powershell -ExecutionPolicy Bypass -File .\make.ps1 check`. |
+| Hooks fail on Windows with "Python was not found" | `python` resolves to the Microsoft Store stub: install Python, or turn off its *App execution alias* in Settings. |
+| agentStop keeps blocking on something unrelated | Fix the failing check, or set `$env:HARNESS_STOP_GATE = '0'` for an exploratory session. |
 | Prompt files from an older setup do nothing | Convert them to skills (VS Code's Migrations view does this) [6]. |
 
 ## How this template was checked
 
-`make check` passes (ruff, mypy strict on the app and the hook scripts, 40 tests including 23
+`.\make.ps1 check` passes (ruff, mypy strict on the app and the hook scripts, 40 tests including 23
 hook tests). Copilot CLI 1.0.123 discovers the five skills and the repository and path
 instructions, and accepts every flag the scripts pass. A signed-in Copilot session was not
 available where the template was built, so run one `/next-feature` session yourself to confirm

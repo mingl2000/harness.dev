@@ -20,9 +20,10 @@ from hookio import project_dir, read_event, respond
 
 # The same commands .github/copilot-instructions.md lists, so the agent and the gate agree.
 CHECKS = [
-    ["ruff", "check", "."],
-    ["ruff", "format", "--check", "."],
-    ["mypy"],
+    # Run tools through this interpreter: no dependence on a venv's Scripts folder being on PATH.
+    [sys.executable, "-m", "ruff", "check", "."],
+    [sys.executable, "-m", "ruff", "format", "--check", "."],
+    [sys.executable, "-m", "mypy"],
     [sys.executable, "-m", "pytest", "-x", "-q", "--no-header"],
 ]
 MAX_BLOCKS = int(os.environ.get("HARNESS_STOP_GATE_MAX", "3"))
@@ -30,7 +31,12 @@ MAX_BLOCKS = int(os.environ.get("HARNESS_STOP_GATE_MAX", "3"))
 
 def changed_files() -> bool:
     result = subprocess.run(
-        ["git", "status", "--porcelain"], capture_output=True, text=True, check=False
+        ["git", "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     return result.returncode != 0 or bool(result.stdout.strip())
 
@@ -43,9 +49,17 @@ def counter_file(session: str) -> Path:
 def first_failure() -> str | None:
     for cmd in CHECKS:
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300, check=False)
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=300,
+                check=False,
+            )
         except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-            print(f"quality gate skipped {cmd[0]}: {exc}", file=sys.stderr)
+            print(f"quality gate skipped {' '.join(cmd)}: {exc}", file=sys.stderr)
             continue
         if result.returncode != 0:
             tail = "\n".join((result.stdout + result.stderr).strip().splitlines()[-40:])
@@ -76,7 +90,7 @@ def main() -> int:
     return respond(
         {
             "decision": "block",
-            "reason": f"Quality gate (make check) failed. {failure}\n"
+            "reason": f"Quality gate (make.ps1 check) failed. {failure}\n"
             "Fix these before finishing, or explain why they cannot be fixed.",
         }
     )

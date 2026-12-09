@@ -5,7 +5,7 @@
     "description": "`taskapp list --sort created` lists tasks oldest first instead of by priority",
     "steps": [
       "Add a test in tests/test_cli.py that adds three tasks with mixed priorities and checks the --sort created order",
-      "Run: taskapp --db /tmp/t.json add a -p low && taskapp --db /tmp/t.json add b -p high && taskapp --db /tmp/t.json list --sort created  -> a before b"
+      "Run (PowerShell): $db = Join-Path $env:TEMP t.json; taskapp --db $db add a -p low; taskapp --db $db add b -p high; taskapp --db $db list --sort created  -> a before b"
     ],
     "passes": false
   },

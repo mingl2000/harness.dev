@@ -7,6 +7,6 @@ excludeAgent: "cloud-agent"
   issues, broken public contracts, tests that don't assert what they claim.
 - Check every new behaviour has a test, and that tests use the fixtures in tests/conftest.py.
 - Flag any change to feature_list.json other than flipping `passes` to true.
-- Flag hard-coded model IDs outside scripts/models.sh, .github/copilot/settings.json and
+- Flag hard-coded model IDs outside scripts/models.ps1, .github/copilot/settings.json and
   .github/agents/.
 - Skip style and formatting: ruff owns those and CI enforces them.

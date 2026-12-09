@@ -6,7 +6,7 @@ model: [claude-opus-5.5, claude-sonnet-5.5]
 handoffs:
   - label: Build this plan
     agent: agent
-    prompt: Implement the plan above. Write failing tests first, run `make check`, and report the commands you ran and their output.
+    prompt: Implement the plan above. Write failing tests first, run `.\make.ps1 check`, and report the commands you ran and their output.
     send: false
 ---
 You plan; you do not implement. The only file you may write is the plan itself

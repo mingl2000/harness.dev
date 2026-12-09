@@ -8,6 +8,7 @@ Add branches for other languages (prettier, gofmt, rustfmt...) as your stack gro
 
 from __future__ import annotations
 
+import importlib
 import shutil
 import subprocess
 import sys
@@ -16,10 +17,22 @@ from pathlib import Path
 from hookio import edited_paths, project_dir, read_event, respond
 
 
+def find_ruff() -> str | None:
+    """ruff on PATH, else the binary shipped with the ruff package for this interpreter."""
+    found = shutil.which("ruff")
+    if found:
+        return found
+    try:
+        ruff_main = importlib.import_module("ruff.__main__")
+        return str(ruff_main.find_ruff_bin())
+    except (ImportError, AttributeError, FileNotFoundError):
+        return None
+
+
 def main() -> int:
     event = read_event()
     root = Path(project_dir(event))
-    ruff = shutil.which("ruff")
+    ruff = find_ruff()
     targets = [root / p for p in edited_paths(event) if p.endswith(".py")]
     targets = [p for p in targets if p.exists()]
     if ruff is None or not targets:
@@ -32,6 +45,8 @@ def main() -> int:
         [ruff, "check", "--output-format=concise", *files],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if result.returncode != 0:
