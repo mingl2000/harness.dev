@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -NonInteractive -File .github/hooks/scripts/Get-SessionContext.ps1",
+        "powershell": "pwsh -NoProfile -NonInteractive -File .github/hooks/scripts/Get-SessionContext.ps1",
+        "timeoutSec": 15
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -NonInteractive -File .github/hooks/scripts/Protect-Paths.ps1",
+        "powershell": "pwsh -NoProfile -NonInteractive -File .github/hooks/scripts/Protect-Paths.ps1",
+        "timeoutSec": 15
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -NonInteractive -File .github/hooks/scripts/Format-OnEdit.ps1",
+        "powershell": "pwsh -NoProfile -NonInteractive -File .github/hooks/scripts/Format-OnEdit.ps1",
+        "timeoutSec": 30
+      }
+    ],
+    "agentStop": [
+      {
+        "type": "command",
+        "bash": "pwsh -NoProfile -NonInteractive -File .github/hooks/scripts/Invoke-QualityGate.ps1",
+        "powershell": "pwsh -NoProfile -NonInteractive -File .github/hooks/scripts/Invoke-QualityGate.ps1",
+        "timeoutSec": 900
+      }
+    ]
+  }
+}

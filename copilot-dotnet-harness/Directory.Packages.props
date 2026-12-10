@@ -1,0 +1,11 @@
+<Project>
+  <!-- Central package management: versions live here only. Projects use
+       <PackageReference Include="..." /> without a Version. Add packages with
+       `dotnet add <project> package <name>`, which updates this file. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>

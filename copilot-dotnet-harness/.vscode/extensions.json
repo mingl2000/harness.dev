@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    "github.copilot-chat",
+    "ms-dotnettools.csdevkit",
+    "ms-vscode.powershell",
+    "editorconfig.editorconfig"
+  ]
+}

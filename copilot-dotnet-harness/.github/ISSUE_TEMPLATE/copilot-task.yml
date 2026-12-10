@@ -1,0 +1,34 @@
+# A task written so it can be assigned to Copilot cloud agent (or picked up by a person).
+# GitHub's guidance: treat the issue as the prompt - a clear problem, complete acceptance
+# criteria, and where to look.
+name: Task for Copilot
+description: A well-scoped change with acceptance criteria, ready to assign to Copilot
+labels: [copilot-task]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong or missing, and who it affects.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Observable checks. Include commands and their expected output, and the tests to add.
+      placeholder: |
+        - [ ] `taskapp list --sort created` lists oldest first
+        - [ ] New test in tests/TaskApp.Tests/CliTests.cs covers mixed priorities
+        - [ ] `./build.ps1 check` passes
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where to look
+      description: Files, modules or docs that are relevant (optional; Copilot can often find them).
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope

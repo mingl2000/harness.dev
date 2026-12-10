@@ -1,0 +1,33 @@
+[
+  {
+    "id": "F-001",
+    "category": "cli",
+    "description": "`taskapp list --sort created` lists tasks oldest first instead of by priority",
+    "steps": [
+      "Add a test in tests/TaskApp.Tests/CliTests.cs that adds three tasks with mixed priorities and checks the --sort created order",
+      "Run: dotnet run --project src/TaskApp.Cli -- --db $env:TEMP/t.json add a -p low; ... add b -p high; ... list --sort created  -> a before b"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F-002",
+    "category": "cli",
+    "description": "`taskapp edit <id> --title <new>` renames a task, with the same title validation as add",
+    "steps": [
+      "Add tests for a successful rename, an unknown id (exit 1) and an empty title (exit 2)",
+      "Run: taskapp edit 1 --title 'new name' then taskapp list shows the new name"
+    ],
+    "passes": false
+  },
+  {
+    "id": "F-003",
+    "category": "powershell",
+    "description": "TaskOps gets `Get-StaleTask -Days N`: open tasks created more than N days ago, oldest first",
+    "steps": [
+      "Add Pester tests in tests/powershell/TaskOps.Tests.ps1 for stale, fresh and done tasks, and for a missing file",
+      "Export the function from TaskOps.psd1 with comment-based help",
+      "Run: Import-Module ./tools/TaskOps; Get-StaleTask -Days 0 -Path <db> lists every open task"
+    ],
+    "passes": false
+  }
+]

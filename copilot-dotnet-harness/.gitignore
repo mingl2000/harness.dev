@@ -1,0 +1,24 @@
+# .NET build output
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+.vs/
+artifacts/
+*.nupkg
+# Local data
+tasks.json
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+*.pfx
+*.p12
+# Personal Copilot overrides (team settings live in .github/copilot/settings.json)
+.github/copilot/settings.local.json
+.github/copilot/*.lock
+# Local review output and unattended-run transcripts
+review.md
+.copilot-run/
+copilot-session-*.md
