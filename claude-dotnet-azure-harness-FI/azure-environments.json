@@ -1,0 +1,71 @@
+{
+  "$comment": "FILL IN the <...> placeholders. One file for scripts, hooks, skills and Bicep (loadJsonContent). Names follow naming.pattern: {prefix} per resource type, {region} from naming.regionCodes (Azure location -> your code), {env} from environments.<ENV>.code. Each environment is one subscription + one resource group, with resources in one or more regions. Production environments are read-only for Claude; writes elsewhere need allowWrite and your confirmation.",
+  "workload": "taskapp",
+  "naming": {
+    "pattern": "{prefix}{region}-{env}",
+    "patternOverrides": {
+      "storageAccount": "{prefix}{region}{env}"
+    },
+    "lowerCase": true,
+    "resourceTypes": {
+      "functionApp": { "type": "Microsoft.Web/sites", "prefix": "<func-prefix>" },
+      "appServicePlan": { "type": "Microsoft.Web/serverFarms", "prefix": "<plan-prefix>" },
+      "appInsights": { "type": "Microsoft.Insights/components", "prefix": "<appi-prefix>" },
+      "logAnalytics": { "type": "Microsoft.OperationalInsights/workspaces", "prefix": "<log-prefix>" },
+      "storageAccount": { "type": "Microsoft.Storage/storageAccounts", "prefix": "<st-prefix>" },
+      "keyVault": { "type": "Microsoft.KeyVault/vaults", "prefix": "<kv-prefix>" },
+      "serviceBus": { "type": "Microsoft.ServiceBus/namespaces", "prefix": "<sb-prefix>" },
+      "sqlServer": { "type": "Microsoft.Sql/servers", "prefix": "<sql-prefix>" },
+      "cosmosDb": { "type": "Microsoft.DocumentDB/databaseAccounts", "prefix": "<cosmos-prefix>" },
+      "managedIdentity": { "type": "Microsoft.ManagedIdentity/userAssignedIdentities", "prefix": "<id-prefix>" }
+    },
+    "regionCodes": {
+      "eastus": "eus",
+      "eastus2": "eus2",
+      "centralus": "cus",
+      "westus2": "wus2",
+      "westus3": "wus3",
+      "northeurope": "neu",
+      "westeurope": "weu"
+    }
+  },
+  "environments": {
+    "DEV": {
+      "code": "dev",
+      "subscriptionId": "<DEV subscription id>",
+      "subscriptionName": "<DEV subscription name>",
+      "resourceGroup": "<DEV resource group>",
+      "regions": ["eastus2", "centralus"],
+      "production": false,
+      "allowWrite": true
+    },
+    "SIT": {
+      "code": "sit",
+      "subscriptionId": "<SIT subscription id>",
+      "subscriptionName": "<SIT subscription name>",
+      "resourceGroup": "<SIT resource group>",
+      "regions": ["eastus2", "centralus"],
+      "production": false,
+      "allowWrite": true
+    },
+    "UAT": {
+      "code": "uat",
+      "subscriptionId": "<UAT subscription id>",
+      "subscriptionName": "<UAT subscription name>",
+      "resourceGroup": "<UAT resource group>",
+      "regions": ["eastus2", "centralus"],
+      "production": false,
+      "allowWrite": false
+    },
+    "PRD": {
+      "code": "prd",
+      "subscriptionId": "<PRD subscription id>",
+      "subscriptionName": "<PRD subscription name>",
+      "resourceGroup": "<PRD resource group>",
+      "regions": ["eastus2", "centralus"],
+      "production": true,
+      "allowWrite": false
+    }
+  },
+  "extraProductionPatterns": []
+}

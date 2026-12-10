@@ -1,0 +1,2 @@
+# Progress log for multi-session work. Each session appends one entry; never rewrite old ones.
+# Format: YYYY-MM-DD | feature id | what changed | how it was verified | notes for the next session

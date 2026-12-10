@@ -1,0 +1,34 @@
+# .NET build output
+bin/
+obj/
+TestResults/
+*.user
+*.suo
+.vs/
+artifacts/
+*.nupkg
+# Local data
+tasks.json
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+*.pfx
+*.p12
+# Functions local settings (start from local.settings.sample.json) and Azurite data
+local.settings.json
+__azurite_db*
+__blobstorage__/
+__queuestorage__/
+# Bicep build output and what-if reports
+infra/*.json
+!infra/bicepconfig.json
+artifacts/
+# Personal Claude Code overrides (team settings live in .claude/settings.json)
+.claude/settings.local.json
+CLAUDE.local.md
+# Local review output and unattended-run transcripts
+review.md
+.claude-run/
+# azd environments hold secrets
+.azure/

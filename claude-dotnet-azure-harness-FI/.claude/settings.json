@@ -1,0 +1,176 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "CLAUDE_CODE_USE_POWERSHELL_TOOL": "1",
+    "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+    "DOTNET_NOLOGO": "1"
+  },
+  "permissions": {
+    "allow": [
+      "PowerShell(./init.ps1)",
+      "PowerShell(./build.ps1 *)",
+      "PowerShell(dotnet build *)",
+      "PowerShell(dotnet test *)",
+      "PowerShell(dotnet format *)",
+      "PowerShell(dotnet run *)",
+      "PowerShell(dotnet restore *)",
+      "PowerShell(Invoke-Pester *)",
+      "PowerShell(bicep build *)",
+      "PowerShell(bicep lint *)",
+      "PowerShell(bicep format *)",
+      "PowerShell(git status)",
+      "PowerShell(git diff *)",
+      "PowerShell(git log *)",
+      "PowerShell(git show *)",
+      "PowerShell(Get-AzContext)",
+      "PowerShell(Get-AzContext *)",
+      "PowerShell(Get-AzSubscription *)",
+      "PowerShell(Get-AzResourceGroup *)",
+      "PowerShell(Get-AzResource *)",
+      "PowerShell(Get-AzFunctionApp *)",
+      "PowerShell(Get-AzWebApp *)",
+      "PowerShell(Get-AzApplicationInsights *)",
+      "PowerShell(Get-AzOperationalInsightsWorkspace *)",
+      "PowerShell(Invoke-AzOperationalInsightsQuery *)",
+      "PowerShell(Get-AzResourceGroupDeploymentWhatIfResult *)",
+      "PowerShell(./scripts/Invoke-BicepWhatIf.ps1 *)",
+      "PowerShell(./scripts/Get-AppInsightsException.ps1 *)",
+      "PowerShell(./scripts/Export-AzureInventory.ps1)",
+      "PowerShell(./scripts/Export-AzureInventory.ps1 *)",
+      "PowerShell(Import-Module ./tools/AzHarness/AzHarness.psd1 *)",
+      "PowerShell(Get-HarnessAzureContext *)",
+      "PowerShell(Get-HarnessEnvironment *)",
+      "PowerShell(Get-HarnessResourceInventory *)",
+      "PowerShell(Compare-HarnessEnvironment *)",
+      "PowerShell(Search-AzGraph *)",
+      "Bash(pwsh -NoProfile -File ./build.ps1 *)",
+      "Bash(dotnet build *)",
+      "Bash(dotnet test *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "mcp__azure",
+      "mcp__microsoft-learn"
+    ],
+    "ask": [
+      "PowerShell(git push *)",
+      "PowerShell(dotnet add *)",
+      "PowerShell(./scripts/Deploy-Infra.ps1 *)",
+      "PowerShell(Set-AzContext *)",
+      "PowerShell(func azure *)",
+      "PowerShell(azd *)",
+      "Bash(git push *)",
+      "Bash(azd *)"
+    ],
+    "deny": [
+      "PowerShell(Connect-AzAccount)",
+      "PowerShell(Connect-AzAccount *)",
+      "PowerShell(Disconnect-AzAccount *)",
+      "PowerShell(Get-AzAccessToken *)",
+      "PowerShell(az login *)",
+      "PowerShell(az login)",
+      "Bash(az login *)",
+      "Bash(az login)",
+      "PowerShell(New-AzRoleAssignment *)",
+      "PowerShell(Remove-AzRoleAssignment *)",
+      "PowerShell(New-AzResourceGroup *)",
+      "PowerShell(Remove-AzResourceGroup *)",
+      "PowerShell(New-AzSubscriptionDeployment *)",
+      "PowerShell(New-AzDeployment *)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/local.settings.json)",
+      "Read(./**/*.pfx)",
+      "Read(~/.azure/**)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/Get-SessionContext.ps1"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit|Read|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/Protect-Paths.ps1"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/Guard-Azure.ps1"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/Format-OnEdit.ps1"
+            ],
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/Invoke-QualityGate.ps1"
+            ],
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}

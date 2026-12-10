@@ -1,0 +1,72 @@
+# The only way infrastructure reaches production: a manual run, gated by a GitHub environment.
+# Configure one GitHub environment per entry in azure-environments.json (DEV, SIT, UAT, PRD) with
+# variables AZURE_CLIENT_ID and AZURE_TENANT_ID: an identity with a federated credential for this
+# repo + environment and Contributor on that environment's resource group (ask the team that owns
+# RBAC). Subscription and resource group come from azure-environments.json. Required reviewers on
+# UAT and PRD. No client secrets: OIDC only.
+# Claude never runs this workflow; humans do, after reviewing the what-if in the job log.
+name: Infra deploy
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [DEV, SIT, UAT, PRD]
+        required: true
+      whatIfOnly:
+        description: Only run what-if
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: infra-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read environment
+        id: target
+        env:
+          TARGET_ENV: ${{ inputs.environment }}
+        run: |
+          $e = (Get-Content azure-environments.json -Raw | ConvertFrom-Json -AsHashtable).environments[$env:TARGET_ENV]
+          "subscription=$($e.subscriptionId)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          "resourceGroup=$($e.resourceGroup)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          "code=$($e.code)" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ steps.target.outputs.subscription }}
+          enable-AzPSSession: true
+      - name: What-if
+        env:
+          TARGET_ENV: ${{ steps.target.outputs.code }}
+          RESOURCE_GROUP: ${{ steps.target.outputs.resourceGroup }}
+        run: |
+          $result = Get-AzResourceGroupDeploymentWhatIfResult -ResourceGroupName $env:RESOURCE_GROUP `
+            -TemplateFile infra/main.bicep -TemplateParameterFile "infra/main.$($env:TARGET_ENV).bicepparam"
+          $result | Out-String -Width 200 | Tee-Object -FilePath whatif.txt
+          "## What-if ($env:TARGET_ENV)`n``````text`n$(Get-Content whatif.txt -Raw)`n``````" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+      - name: Deploy
+        if: ${{ !inputs.whatIfOnly }}
+        env:
+          TARGET_ENV: ${{ steps.target.outputs.code }}
+          RESOURCE_GROUP: ${{ steps.target.outputs.resourceGroup }}
+        run: |
+          New-AzResourceGroupDeployment -Name "main-$($env:TARGET_ENV)-$($env:GITHUB_RUN_NUMBER)" `
+            -ResourceGroupName $env:RESOURCE_GROUP -TemplateFile infra/main.bicep `
+            -TemplateParameterFile "infra/main.$($env:TARGET_ENV).bicepparam"

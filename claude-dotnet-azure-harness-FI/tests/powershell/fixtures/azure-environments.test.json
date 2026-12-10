@@ -1,0 +1,24 @@
+{
+  "workload": "orders",
+  "naming": {
+    "pattern": "{prefix}{region}-{env}",
+    "patternOverrides": { "storageAccount": "{prefix}{region}{env}" },
+    "lowerCase": true,
+    "resourceTypes": {
+      "functionApp": { "type": "Microsoft.Web/sites", "prefix": "func-orders" },
+      "appServicePlan": { "type": "Microsoft.Web/serverFarms", "prefix": "asp-orders" },
+      "appInsights": { "type": "Microsoft.Insights/components", "prefix": "appi-orders" },
+      "logAnalytics": { "type": "Microsoft.OperationalInsights/workspaces", "prefix": "log-orders" },
+      "storageAccount": { "type": "Microsoft.Storage/storageAccounts", "prefix": "storders" },
+      "keyVault": { "type": "Microsoft.KeyVault/vaults", "prefix": "<kv-prefix>" }
+    },
+    "regionCodes": { "eastus2": "eus2", "centralus": "cus" }
+  },
+  "environments": {
+    "DEV": { "code": "dev", "subscriptionId": "11111111-1111-1111-1111-111111111111", "subscriptionName": "Contoso DEV", "resourceGroup": "rg-orders-dev", "regions": ["eastus2", "centralus"], "production": false, "allowWrite": true },
+    "SIT": { "code": "sit", "subscriptionId": "22222222-2222-2222-2222-222222222222", "subscriptionName": "Contoso SIT", "resourceGroup": "rg-orders-sit", "regions": ["eastus2", "centralus"], "production": false, "allowWrite": true },
+    "UAT": { "code": "uat", "subscriptionId": "33333333-3333-3333-3333-333333333333", "subscriptionName": "Contoso UAT", "resourceGroup": "rg-orders-uat", "regions": ["eastus2", "centralus"], "production": false, "allowWrite": false },
+    "PRD": { "code": "prd", "subscriptionId": "99999999-9999-9999-9999-999999999999", "subscriptionName": "Contoso PRD", "resourceGroup": "rg-orders-prd", "regions": ["eastus2", "centralus"], "production": true, "allowWrite": false }
+  },
+  "extraProductionPatterns": []
+}
