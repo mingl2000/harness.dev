@@ -12,6 +12,8 @@
 .EXAMPLE
     ./build.ps1 test -Filter '*Cli*'
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'Filter',
+    Justification = 'Used by Invoke-Test; the rule does not see script parameters used in functions.')]
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
@@ -30,8 +32,15 @@ $Solution = 'TaskApp.slnx'
 $AnalyzerSettings = Join-Path $PSScriptRoot 'PSScriptAnalyzerSettings.psd1'
 # Minimum PowerShell module versions. `install` fetches them from the PowerShell Gallery.
 $RequiredModules = @{ Pester = '5.5.0'; PSScriptAnalyzer = '1.23.0' }
+# Modules are saved inside the repo, not in Documents\PowerShell\Modules: Windows Controlled
+# Folder Access and OneDrive-redirected Documents both break installs there. Only this process
+# (and the hooks) see the folder.
+$ModuleDir = Join-Path $PSScriptRoot '.tools/modules'
+if (-not ($env:PSModulePath -split [IO.Path]::PathSeparator -contains $ModuleDir)) {
+    $env:PSModulePath = $ModuleDir + [IO.Path]::PathSeparator + $env:PSModulePath
+}
 # Folders never scanned for PowerShell files.
-$ExcludedDirs = @('bin', 'obj', '.git', 'node_modules', '.copilot-run')
+$ExcludedDirs = @('bin', 'obj', '.git', 'node_modules', '.copilot-run', '.tools')
 
 function Write-Step([string] $Message) {
     Write-Information "==> $Message" -InformationAction Continue
@@ -72,7 +81,8 @@ function Invoke-Install {
             continue
         }
         Write-Step "Installing PowerShell module $name >= $minimum"
-        Install-PSResource -Name $name -Version "[$minimum,)" -Scope CurrentUser -TrustRepository -Quiet
+        $null = New-Item -ItemType Directory -Force -Path $ModuleDir
+        Save-PSResource -Name $name -Version "[$minimum,)" -Path $ModuleDir -TrustRepository -Quiet
     }
 }
 
@@ -151,7 +161,7 @@ switch ($Task) {
         Get-Help $PSCommandPath -Detailed | Out-String | Write-Information -InformationAction Continue
         Write-Information @'
 Tasks:
-  install  Restore NuGet packages and install Pester + PSScriptAnalyzer (CurrentUser)
+  install  Restore NuGet packages and save Pester + PSScriptAnalyzer to .tools/modules
   build    dotnet build (warnings are errors)
   test     build, then dotnet test (-Filter '*Name*' for one test)
   pester   PowerShell tests in tests/powershell (includes the hook tests)

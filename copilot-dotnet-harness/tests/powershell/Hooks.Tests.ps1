@@ -23,7 +23,10 @@ BeforeAll {
         ConvertFrom-Json -InputObject ($out -join "`n") -AsHashtable
     }
 
-    function New-EditEvent([string] $Path, [string] $Tool = 'edit') {
+    function New-EditEvent {
+        [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+            Justification = 'Only builds a hashtable; changes no state.')]
+        param([string] $Path, [string] $Tool = 'edit')
         @{ toolName = $Tool; toolArgs = @{ path = $Path; old_str = 'a'; new_str = 'b' } }
     }
 }

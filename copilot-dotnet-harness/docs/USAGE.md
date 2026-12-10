@@ -62,13 +62,16 @@ then `copilot login`) [12].
 ```powershell
 git clone <this-template> my-project; cd my-project
 Remove-Item -Recurse -Force .git; git init; git add -A; git commit -m "Start from Copilot .NET harness"
-./init.ps1          # dotnet restore, Pester + PSScriptAnalyzer (CurrentUser), build, smoke test, tests
+./init.ps1          # dotnet restore, Pester + PSScriptAnalyzer (.tools/modules), build, smoke test, tests
 ./build.ps1 check
 code .
 ```
 
 `./build.ps1 install` installs Pester (5.5+) and PSScriptAnalyzer (1.23+) from the PowerShell
-Gallery with `Install-PSResource`, which ships with PowerShell 7.4. On Windows, if script
+Gallery with `Save-PSResource` (ships with PowerShell 7.4) into the gitignored `.tools/modules`
+folder. `build.ps1` and the edit hook add that folder to `PSModulePath` for their own process, so
+nothing goes into `Documents\PowerShell\Modules`, where Windows Controlled Folder Access or a
+OneDrive-redirected Documents folder makes installs fail. On Windows, if script
 execution is blocked, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once; don't put
 `-ExecutionPolicy Bypass` in committed scripts.
 
@@ -358,6 +361,8 @@ Agents, skills, the feature list workflow, code review setup and MCP are unchang
 | Hooks don't run, or every tool call is denied | `pwsh` must be on PATH for the process running Copilot (also on Windows). Run a hook by hand: `'{"toolName":"edit","toolArgs":{"path":"x.cs"}}' \| pwsh -NoProfile -File .github/hooks/scripts/Protect-Paths.ps1` should print `{}`. Trust the folder [5][19]. |
 | `dotnet test` says VSTest is no longer supported | Keep the `test.runner` entry in `global.json` (Microsoft.Testing.Platform) [23]. |
 | `./build.ps1 lint` says PSScriptAnalyzer is missing | `./build.ps1 install`; behind a proxy, allow `www.powershellgallery.com`. |
+| `Install-PSResource`: Could not find file `...\Documents\PowerShell\Modules\...` | Controlled Folder Access is blocking `pwsh` from writing to Documents. `./build.ps1 install` avoids that folder; pull the latest `build.ps1`. |
+| Running `Invoke-Pester` by hand loads Pester 3.4 | Use `./build.ps1 pester`, or first run `$env:PSModulePath = (Resolve-Path .tools/modules).Path + [IO.Path]::PathSeparator + $env:PSModulePath`. |
 | Build fails on an IDE or CA rule Copilot keeps hitting | Fix the code, or change the severity in `.editorconfig` with a comment. Don't turn off warnings-as-errors. |
 | Restore fails in CI with a lock file error | Run `dotnet restore` locally and commit the updated `packages.lock.json`. |
 | Scripts blocked on Windows | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. |

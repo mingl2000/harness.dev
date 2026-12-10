@@ -25,6 +25,8 @@ try {
     }
 
     $powershell = @($files | Where-Object { $_ -match '\.ps(m|d)?1$' })
+    # ./build.ps1 install saves PSScriptAnalyzer here (see build.ps1).
+    $env:PSModulePath = (Join-Path $root '.tools/modules') + [IO.Path]::PathSeparator + $env:PSModulePath
     if ($powershell -and (Get-Module -ListAvailable PSScriptAnalyzer)) {
         Import-Module PSScriptAnalyzer
         $settings = Join-Path $root 'PSScriptAnalyzerSettings.psd1'

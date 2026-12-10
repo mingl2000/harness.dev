@@ -7,6 +7,8 @@ TestResults/
 .vs/
 artifacts/
 *.nupkg
+# PowerShell modules saved by ./build.ps1 install
+.tools/
 # Local data
 tasks.json
 .env

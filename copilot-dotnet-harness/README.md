@@ -13,7 +13,7 @@ where Copilot lets you choose.
   says it's done.
 
 ```powershell
-./init.ps1           # restore, install Pester + PSScriptAnalyzer, build, smoke test, tests
+./init.ps1           # restore, save Pester + PSScriptAnalyzer to .tools/modules, build, smoke test, tests
 ./build.ps1 check    # the quality gate (same as CI and the agentStop hook)
 code .
 ```

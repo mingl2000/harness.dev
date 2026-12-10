@@ -98,4 +98,4 @@ function Write-HookResponse {
 }
 
 Export-ModuleMember -Function Read-HookEvent, Get-HookToolName, Get-HookToolArg, Get-HookEditedPath,
-    Get-HookShellCommand, Get-HookProjectDir, Write-HookResponse
+Get-HookShellCommand, Get-HookProjectDir, Write-HookResponse
