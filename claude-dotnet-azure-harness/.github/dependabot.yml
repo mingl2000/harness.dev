@@ -1,0 +1,17 @@
+# Keeps NuGet packages (Directory.Packages.props) and workflow actions current. Claude code
+# review and CI check every Dependabot PR like any other.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      test-packages:
+        patterns: ["xunit*", "Microsoft.Testing.*"]
+      functions-packages:
+        patterns: ["Microsoft.Azure.Functions.*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

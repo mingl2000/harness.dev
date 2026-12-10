@@ -1,0 +1,9 @@
+{
+  "$comment": "Read by tools/AzHarness and .claude/hooks/Guard-Azure.ps1. Patterns are -like wildcards, matched case-insensitively against the subscription name and id of your current Az PowerShell context (Get-AzContext). Any Azure write against a production subscription is denied; writes elsewhere ask you first. If allowedWriteSubscriptionIds is non-empty, writes outside that list are denied too.",
+  "productionSubscriptionPatterns": ["*prod*", "*prd*", "*production*"],
+  "productionSubscriptionIds": [],
+  "allowedWriteSubscriptionIds": [],
+  "productionResourcePatterns": ["*-prod-*", "*-prd-*", "*-prod", "*-prd"],
+  "workload": "taskapp",
+  "defaultLocation": "eastus2"
+}
