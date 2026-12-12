@@ -1,0 +1,24 @@
+# Who approves each SDLC artifact (branch protection: "Require review from Code Owners").
+# Replace the teams with yours. The agent can draft every file below; only these people approve.
+
+# Plan and Design: product owners accept intent and spec
+/changes/**/intent.md   @your-org/product-owners
+/changes/**/spec.md     @your-org/product-owners @your-org/architects
+# Build: tech leads approve plans
+/changes/**/plan.md     @your-org/tech-leads
+
+# Agent configuration and policy: changes are gated by evals and owned by the platform team
+/CLAUDE.md              @your-org/platform
+/REVIEW.md              @your-org/platform
+/.claude/               @your-org/platform
+/sdlc/                  @your-org/platform
+/evals/                 @your-org/platform
+/managed-settings/      @your-org/platform @your-org/security
+.claude/skills/policy-security/     @your-org/appsec
+.claude/skills/policy-compliance/   @your-org/compliance
+.claude/skills/policy-api-design/   @your-org/api-guild
+
+# Infrastructure and pipelines
+/infra/                 @your-org/platform
+/.github/workflows/     @your-org/platform
+/azure-environments.json @your-org/platform

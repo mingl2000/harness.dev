@@ -1,0 +1,61 @@
+# Security, two ways:
+#  - every PR: Anthropic's Claude Code Security Reviewer action comments on findings in the diff.
+#  - weekly: a full-repository scan; findings re-enter the loop as an incident intent.md in a
+#    draft PR, so they pass the same review gates as any change.
+# Not hardened against prompt injection from untrusted PRs: require approval for outside
+# contributors' workflow runs (repository settings).
+name: Security
+on:
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  pr-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+      - uses: anthropics/claude-code-security-review@main
+        with:
+          comment-pr: true
+          claude-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude-model: claude-opus-5-5
+          exclude-directories: changes,docs,evals
+          custom-security-scan-instructions: .github/security-scan-instructions.txt
+
+  scheduled-scan:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Run a security review of the whole repository (src/, infra/, scripts/, tools/,
+            .github/workflows/) using the security-reviewer agent and the policy-security skill.
+            If there are no Important findings, reply "no findings" and stop.
+            Otherwise: create a change with `pwsh -NoProfile -File ./sdlc.ps1 new "Security findings <yyyy-MM-dd>" -Kind security`,
+            write the findings into its intent.md (problem, evidence with path:line, proposed
+            outcome; status: proposed), commit on the branch it names, push, and open a DRAFT
+            pull request titled "[<id>] security findings". Do not change any code.
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 80
+            --allowedTools "Read,Grep,Glob,Agent,Skill,Write,Edit,Bash(git *),Bash(pwsh -NoProfile -File ./sdlc.ps1 new *),Bash(gh pr create *)"

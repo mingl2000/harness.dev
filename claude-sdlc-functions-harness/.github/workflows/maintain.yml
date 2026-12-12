@@ -1,0 +1,89 @@
+# Maintain stage: deterministic control bands, then Claude by tier.
+#   tier 0-1: log only (job summary).            No model is invoked.
+#   tier 2:   Claude diagnoses read-only and opens an issue with the diagnosis.
+#   tier 3:   Claude may also propose: an incident change (intent.md + eval) in a DRAFT PR
+#             into the normal review gate. Never a direct change, restart or redeploy.
+# Needs a GitHub environment MONITOR with AZURE_CLIENT_ID / AZURE_TENANT_ID for an identity that
+# has Log Analytics Reader on the production workspace (no write rights), and variables
+# LOG_WORKSPACE_ID (workspace customer id) and FUNCTION_ROLE (Function app name filter).
+name: Maintain - control bands
+on:
+  schedule:
+    - cron: "5 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  bands:
+    runs-on: ubuntu-latest
+    environment: MONITOR
+    timeout-minutes: 15
+    outputs:
+      tier: ${{ steps.bands.outputs.tier }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+          enable-AzPSSession: true
+      - id: bands
+        env:
+          WORKSPACE: ${{ vars.LOG_WORKSPACE_ID }}
+          ROLE: ${{ vars.FUNCTION_ROLE }}
+        run: ./scripts/Test-ControlBand.ps1 -WorkspaceId $env:WORKSPACE -RoleName $env:ROLE -OutFile control-bands.json | Out-Null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: control-bands
+          path: control-bands.json
+
+  respond:
+    needs: bands
+    if: ${{ needs.bands.outputs.tier >= 2 }}
+    runs-on: ubuntu-latest
+    environment: MONITOR
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: control-bands
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+          enable-AzPSSession: true
+      - name: Diagnose (tier 2) / propose (tier 3)
+        uses: anthropics/claude-code-action@v1
+        env:
+          TIER: ${{ needs.bands.outputs.tier }}
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            A control band breached: tier ${{ needs.bands.outputs.tier }}. Details are in control-bands.json.
+            Use the diagnoser agent to explain it from read-only evidence (App Insights workspace
+            ${{ vars.LOG_WORKSPACE_ID }}, git history, recent workflow runs).
+            Open a GitHub issue titled "Control band breach: <metric>" with the diagnosis.
+            Only if the tier is 3: also follow the /incident skill to create an incident change
+            (intent.md from sdlc/templates/incident.md and a new eval case), commit it on the
+            branch `./sdlc.ps1 new` prints, push, and open a DRAFT pull request linking the issue.
+            Never change application code, Azure resources, settings or pipelines.
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 60
+            --allowedTools "Read,Grep,Glob,Agent,Skill,Write,Edit,Bash(git *),Bash(gh issue create *),Bash(gh pr create *),Bash(gh run list *),Bash(gh run view *),Bash(pwsh -NoProfile -File ./sdlc.ps1 new *),Bash(pwsh -NoProfile -File ./scripts/Get-AppInsightsException.ps1 *)"

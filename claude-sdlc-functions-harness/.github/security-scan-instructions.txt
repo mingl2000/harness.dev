@@ -1,0 +1,6 @@
+This is a .NET (C#) Azure Functions app (isolated worker) with PowerShell tooling and Bicep.
+Also check: AuthorizationLevel.Anonymous on endpoints other than /api/health; secrets or
+connection strings with keys in appsettings*.json, local.settings*.json, Bicep or parameters;
+missing input validation in HTTP-triggered functions; personal data or tokens written to logs;
+Invoke-Expression or string-built native command lines in PowerShell; Bicep resources with
+public network access, shared key access or role assignments broader than the resource.

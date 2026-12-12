@@ -1,0 +1,62 @@
+# One environment of the Function app deploy (called by deploy-functions.yml). The `environment:`
+# line is the gate: UAT and PRD wait here for their required reviewers.
+name: Deploy Functions (environment)
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  target:
+    runs-on: ubuntu-latest
+    outputs:
+      subscription: ${{ steps.t.outputs.subscription }}
+      resourceGroup: ${{ steps.t.outputs.resourceGroup }}
+      matrix: ${{ steps.t.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: t
+        shell: pwsh
+        env:
+          TARGET_ENV: ${{ inputs.environment }}
+        run: ./scripts/Get-DeployTarget.ps1 -Environment $env:TARGET_ENV | Out-Null
+
+  deploy:
+    needs: target
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    strategy:
+      max-parallel: 1
+      matrix: ${{ fromJson(needs.target.outputs.matrix) }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: functions
+          path: functions
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ needs.target.outputs.subscription }}
+      - name: Deploy ${{ matrix.functionApp }} (${{ matrix.location }})
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ matrix.functionApp }}
+          package: functions
+      - name: Smoke check /api/health
+        shell: pwsh
+        env:
+          APP: ${{ matrix.functionApp }}
+        run: |
+          $hostName = (az functionapp show -n $env:APP -g "${{ needs.target.outputs.resourceGroup }}" --query defaultHostName -o tsv)
+          foreach ($attempt in 1..10) {
+            try { $r = Invoke-RestMethod "https://$hostName/api/health" -TimeoutSec 15; if ($r.status -eq 'ok') { "healthy: $($r.version)"; exit 0 } } catch { Start-Sleep -Seconds 15 }
+          }
+          throw "$env:APP did not become healthy"

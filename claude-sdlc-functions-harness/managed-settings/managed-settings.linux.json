@@ -1,0 +1,191 @@
+{
+  "$comment": "Non-negotiable guardrails for every developer machine (deploy with scripts/Install-ManagedHarness.ps1). Only these hooks run (allowManagedHooksOnly) and they run from the central copy in {{HARNESS_DIR}}, so a repository cannot weaken them. Project permission rules still add to these; set allowManagedPermissionRulesOnly to true to ignore them. Linux/macOS/WSL variant: commands also run in the sandbox, which refuses to start without it; network limited to the hosts below.",
+  "permissions": {
+    "allow": [
+      "PowerShell(./build.ps1 *)",
+      "PowerShell(./sdlc.ps1 status)",
+      "PowerShell(dotnet build *)",
+      "PowerShell(dotnet test *)",
+      "PowerShell(git status)",
+      "PowerShell(git diff *)",
+      "PowerShell(git log *)",
+      "Bash(git status)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/local.settings.json)",
+      "Read(./**/*.pfx)",
+      "Read(~/.azure/**)",
+      "Read(~/.ssh/**)",
+      "PowerShell(Connect-AzAccount *)",
+      "PowerShell(Connect-AzAccount)",
+      "PowerShell(Get-AzAccessToken *)",
+      "Bash(az login *)",
+      "Bash(az login)",
+      "PowerShell(./sdlc.ps1 approve *)",
+      "PowerShell(./sdlc.ps1 unlock-tests *)",
+      "PowerShell(./sdlc.ps1 unlock-tests)",
+      "PowerShell(Invoke-WebRequest *)",
+      "PowerShell(Invoke-RestMethod *)",
+      "Bash(curl *)",
+      "Bash(wget *)",
+      "WebFetch"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "allowManagedHooksOnly": true,
+  "allowManagedPermissionRulesOnly": false,
+  "disableSideloadFlags": true,
+  "strictKnownMarketplaces": [
+    {
+      "source": "github",
+      "repo": "anthropics/claude-plugins-official"
+    }
+  ],
+  "allowedMcpServers": [
+    {
+      "serverName": "azure"
+    },
+    {
+      "serverName": "microsoft-learn"
+    }
+  ],
+  "requiredMinimumVersion": "2.1.200",
+  "cleanupPeriodDays": 30,
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "{{HARNESS_DIR}}/.claude/hooks/Get-SessionContext.ps1"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit|Read|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "{{HARNESS_DIR}}/.claude/hooks/Protect-Paths.ps1"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "{{HARNESS_DIR}}/.claude/hooks/Guard-Sdlc.ps1"
+            ],
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "{{HARNESS_DIR}}/.claude/hooks/Guard-Azure.ps1"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "{{HARNESS_DIR}}/.claude/hooks/Format-OnEdit.ps1"
+            ],
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-File",
+              "{{HARNESS_DIR}}/.claude/hooks/Invoke-QualityGate.ps1"
+            ],
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  },
+  "companyAnnouncements": [
+    "AI-native SDLC: intent -> spec -> plan (approved) -> code. Humans approve artifacts and production deploys."
+  ],
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "network": {
+      "allowedDomains": [
+        "github.com",
+        "api.github.com",
+        "api.nuget.org",
+        "*.nuget.org",
+        "management.azure.com",
+        "api.loganalytics.io",
+        "learn.microsoft.com",
+        "registry.npmjs.org"
+      ],
+      "allowManagedDomainsOnly": true
+    },
+    "filesystem": {
+      "denyRead": [
+        "~/.ssh",
+        "~/.azure",
+        "~/.aws"
+      ]
+    }
+  }
+}

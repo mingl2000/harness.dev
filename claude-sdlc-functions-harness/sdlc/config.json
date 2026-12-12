@@ -1,0 +1,24 @@
+{
+  "$comment": "AI-native SDLC settings read by tools/Sdlc, the Guard-Sdlc hook, ./sdlc.ps1 and CI. Each stage commits an artifact the next stage reads: changes/<id>-<slug>/intent.md (Plan) -> spec.md (Design) -> plan.md (Build) -> PR + review (Test/Deploy) -> incidents back to intent.md (Maintain).",
+  "changesDir": "changes",
+  "branchPattern": "^(change|feat|fix|incident|sec)/(?<id>\\d{4})(-|$)",
+  "exemptBranchPattern": "^(chore|deps|docs|release)/",
+  "gatedPaths": ["src/*", "infra/*"],
+  "testPaths": ["tests/*"],
+  "gateMode": "enforce",
+  "skipSpecForKinds": ["bugfix", "incident"],
+  "approvedStatuses": ["accepted", "approved"],
+  "approvers": {
+    "intent": "product owner",
+    "spec": "product owner (policy owners for flagged concerns)",
+    "plan": "tech lead or the engineer who owns the change"
+  },
+  "sourceOfTruth": {
+    "mode": "linkage",
+    "system": "Azure Boards",
+    "idPattern": "AB#\\d+",
+    "$comment": "repo: markdown is authoritative. legacy: the external system is authoritative and markdown is a working copy. linkage: each side stores the other's id (front matter 'external:' here, commit SHA or PR link there)."
+  },
+  "agentMarkers": ["Co-Authored-By: Claude", "noreply@anthropic.com", "claude[bot]", "Claude-Session:"],
+  "evals": { "passRate": 0.8, "maxTurns": 40 }
+}

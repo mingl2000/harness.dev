@@ -1,0 +1,26 @@
+{
+  "$comment": "Maintain stage: deterministic control bands. Each metric is a KQL query returning one row per time bin with columns TimeGenerated and Value, oldest first, over the baseline window (30 days). {role} is replaced by the -RoleName filter (Function App name). Detection has no model in it; the tier decides whether Claude is invoked at all.",
+  "metrics": [
+    {
+      "name": "function-failure-rate",
+      "direction": "Up",
+      "recentCount": 8,
+      "minimumSigma": 0.002,
+      "kql": "AppRequests | where TimeGenerated > ago(30d) {role} | summarize Value = todouble(countif(Success == false)) / count() by bin(TimeGenerated, 6h) | order by TimeGenerated asc"
+    },
+    {
+      "name": "function-p95-duration-ms",
+      "direction": "Up",
+      "recentCount": 8,
+      "minimumSigma": 25,
+      "kql": "AppRequests | where TimeGenerated > ago(30d) {role} | summarize Value = percentile(DurationMs, 95) by bin(TimeGenerated, 6h) | order by TimeGenerated asc"
+    },
+    {
+      "name": "exceptions-per-6h",
+      "direction": "Up",
+      "recentCount": 8,
+      "minimumSigma": 1,
+      "kql": "AppExceptions | where TimeGenerated > ago(30d) {role} | summarize Value = todouble(count()) by bin(TimeGenerated, 6h) | order by TimeGenerated asc"
+    }
+  ]
+}

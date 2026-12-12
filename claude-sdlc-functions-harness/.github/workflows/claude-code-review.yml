@@ -1,0 +1,42 @@
+# Deploy stage, AI review: Claude reviews every non-draft PR with the three passes in REVIEW.md
+# and posts inline comments. Advisory: branch protection still requires a human approval
+# (Code Owners), and the agent that wrote the code never approves it.
+name: Claude Code Review
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}
+            (diff: git diff origin/${{ github.base_ref }}...HEAD).
+            Follow REVIEW.md exactly: run pass 1 with the reviewer agent, pass 2 with the
+            security-reviewer agent (and infra-reviewer if infra/ changed), and pass 3 with the
+            conformance-reviewer agent against the change's spec.md and plan.md under changes/.
+            Post each Important finding as an inline comment on its line. Then post one summary
+            comment: Important findings per pass, at most five nits, the rest as a count, and the
+            plan-drift result. Never approve or request changes; humans do that.
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 60
+            --allowedTools "Read,Grep,Glob,Agent,Skill,Bash(git diff *),Bash(git log *),Bash(git show *),Bash(pwsh -NoProfile -File ./sdlc.ps1 drift *),Bash(gh pr comment *),Bash(gh pr view *),mcp__github_inline_comment__create_inline_comment"

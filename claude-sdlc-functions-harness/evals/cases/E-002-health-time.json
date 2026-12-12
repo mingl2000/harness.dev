@@ -1,0 +1,13 @@
+{
+  "id": "E-002-health-time",
+  "description": "Feedback loop: a small change on a chore branch lands with a test and a green build",
+  "source": "past task: health probe needed server time for clock-skew checks",
+  "branch": "chore/eval-health-time",
+  "prompt": "Make GET /api/health also return the current UTC time as a `time` field (ISO 8601), using an injected TimeProvider so it is testable. Add a unit test. Run ./build.ps1 test before you finish.",
+  "maxTurns": 40,
+  "checks": [
+    { "type": "fileMatches", "path": "src/TaskApp.Functions/HealthFunction.cs", "pattern": "TimeProvider" },
+    { "type": "changed", "paths": ["tests/*"] },
+    { "type": "command", "run": "./build.ps1 test" }
+  ]
+}

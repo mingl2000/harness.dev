@@ -1,0 +1,67 @@
+# Test stage, continuous evals: whenever the agent configuration changes (CLAUDE.md, skills,
+# agents, hooks, REVIEW.md, SDLC config, evals) and nightly, run evals/cases headless and gate
+# on the pass rate in sdlc/config.json. Make this a required check for PRs that touch those paths.
+name: Agent evals
+on:
+  pull_request:
+    paths:
+      - CLAUDE.md
+      - REVIEW.md
+      - ".claude/**"
+      - "sdlc/**"
+      - "tools/Sdlc/**"
+      - "evals/**"
+  schedule:
+    - cron: "41 2 * * *"
+  workflow_dispatch:
+    inputs:
+      case:
+        description: Case wildcard (default all)
+        default: "*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      HARNESS_STOP_GATE_MAX: "2"
+      HARNESS_AZURE_CONTEXT: "0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: ./build.ps1 install
+      - name: Configure git for eval commits
+        run: |
+          git config --global user.name "agent-evals"
+          git config --global user.email "agent-evals@users.noreply.github.com"
+      - name: Run evals
+        env:
+          CASE: ${{ inputs.case || '*' }}
+        run: ./scripts/Invoke-AgentEvals.ps1 -Case $env:CASE
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-evals
+          path: evals/results/
+          if-no-files-found: ignore
